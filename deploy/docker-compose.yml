@@ -1,0 +1,144 @@
+# Drift's self-hosted stack.
+#   docker compose up -d                                   -> Navidrome + Undertow
+#   docker compose --profile audiomuse up -d               -> + AudioMuse-AI (radio, mixes)
+#   docker compose --profile soulseek --profile lidarr up -d   -> + slskd and Lidarr (downloads)
+# Copy .env.example to .env first and fill it in.
+
+name: drift
+
+services:
+  # ---------------------------------------------------------------- music server (required)
+  navidrome:
+    image: deluan/navidrome:latest
+    container_name: navidrome
+    restart: unless-stopped
+    user: "${PUID}:${PGID}"
+    ports:
+      - "4533:4533"
+    environment:
+      TZ: ${TZ}
+      ND_SCANSCHEDULE: 1h
+      ND_LOGLEVEL: info
+      # .lrc files next to the audio (written by Undertow) win over embedded lyrics
+      ND_LYRICSPRIORITY: ".lrc,.txt,embedded"
+      # needed for the AudioMuse-AI plugin (radio and similar songs inside Navidrome)
+      ND_PLUGINS_ENABLED: "true"
+      ND_PLUGINS_AUTORELOAD: "true"
+    volumes:
+      - ${DATA_DIR}/navidrome:/data
+      - ${MUSIC_DIR}:/music:ro
+
+  # ---------------------------------------------------------------- Drift's companion server (recommended)
+  undertow:
+    build: ../undertow
+    container_name: undertow
+    restart: unless-stopped
+    user: "${PUID}:${PGID}"
+    ports:
+      - "8095:8095"
+    environment:
+      TZ: ${TZ}
+      UNDERTOW_TOKEN: ${UNDERTOW_TOKEN}
+    volumes:
+      - ${DATA_DIR}/undertow:/data
+      - ${MUSIC_DIR}:/music                       # new songs and .lrc lyrics are written here
+      - ${DATA_DIR}/navidrome:/navidrome:ro       # Navidrome's database, read-only
+      - ${DOWNLOADS_DIR}:/downloads               # slskd's downloads (only with Soulseek)
+    depends_on:
+      - navidrome
+
+  # ---------------------------------------------------------------- songs that sound alike (optional)
+  audiomuse-postgres:
+    image: postgres:15-alpine
+    container_name: audiomuse-postgres
+    restart: unless-stopped
+    profiles: [audiomuse]
+    environment:
+      TZ: ${TZ}
+      POSTGRES_DB: audiomusedb
+      POSTGRES_USER: audiomuse
+      POSTGRES_PASSWORD: ${AUDIOMUSE_DB_PASSWORD}
+    volumes:
+      - ${DATA_DIR}/audiomuse/postgres:/var/lib/postgresql/data
+
+  audiomuse-flask:
+    image: ghcr.io/neptunehub/audiomuse-ai:latest
+    container_name: audiomuse-flask
+    restart: unless-stopped
+    profiles: [audiomuse]
+    ports:
+      - "8000:8000"
+    environment: &audiomuse-env
+      TZ: ${TZ}
+      SERVICE_TYPE: flask
+      POSTGRES_HOST: audiomuse-postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: audiomusedb
+      POSTGRES_USER: audiomuse
+      POSTGRES_PASSWORD: ${AUDIOMUSE_DB_PASSWORD}
+      TEMP_DIR: /app/temp_audio
+    volumes:
+      - ${DATA_DIR}/audiomuse/temp-flask:/app/temp_audio
+      - ${DATA_DIR}/audiomuse/plugins-flask:/app/plugin/installed
+    depends_on:
+      - audiomuse-postgres
+
+  # One worker analyses one song at a time. For a big library, add audiomuse-worker-2, -3...
+  # with their own temp and plugin folders (not deploy.replicas, which would share them).
+  audiomuse-worker:
+    image: ghcr.io/neptunehub/audiomuse-ai:latest
+    container_name: audiomuse-worker
+    restart: unless-stopped
+    profiles: [audiomuse]
+    environment:
+      <<: *audiomuse-env
+      SERVICE_TYPE: worker
+    volumes:
+      - ${DATA_DIR}/audiomuse/temp-worker:/app/temp_audio
+      - ${DATA_DIR}/audiomuse/plugins-worker:/app/plugin/installed
+    depends_on:
+      - audiomuse-postgres
+
+  # ---------------------------------------------------------------- single songs from Soulseek (optional)
+  slskd:
+    image: slskd/slskd:latest
+    container_name: slskd
+    restart: unless-stopped
+    profiles: [soulseek]
+    user: "${PUID}:${PGID}"
+    ports:
+      - "5030:5030"                                 # web interface
+      - "${SLSKD_LISTEN_PORT}:${SLSKD_LISTEN_PORT}"  # Soulseek peers: forward this port on your router
+    environment:
+      TZ: ${TZ}
+      SLSKD_REMOTE_CONFIGURATION: "true"
+      SLSKD_SLSK_USERNAME: ${SLSKD_SLSK_USERNAME}
+      SLSKD_SLSK_PASSWORD: ${SLSKD_SLSK_PASSWORD}
+      SLSKD_SLSK_LISTEN_PORT: ${SLSKD_LISTEN_PORT}
+      SLSKD_USERNAME: ${SLSKD_WEB_USERNAME}
+      SLSKD_PASSWORD: ${SLSKD_WEB_PASSWORD}
+      # finished downloads, where Undertow picks them up (partial files stay in slskd's own folder)
+      SLSKD_DOWNLOADS_DIR: /downloads
+      # share your library (read-only): many Soulseek users only let people who share download from them
+      SLSKD_SHARED_DIR: /music
+    volumes:
+      - ${DATA_DIR}/slskd:/app
+      - ${DOWNLOADS_DIR}:/downloads
+      - ${MUSIC_DIR}:/music:ro
+
+  # ---------------------------------------------------------------- whole albums (optional)
+  lidarr:
+    image: lscr.io/linuxserver/lidarr:latest
+    container_name: lidarr
+    restart: unless-stopped
+    profiles: [lidarr]
+    ports:
+      - "8686:8686"
+    environment:
+      TZ: ${TZ}
+      PUID: ${PUID}
+      PGID: ${PGID}
+    volumes:
+      - ${DATA_DIR}/lidarr:/config
+      - ${MUSIC_DIR}:/music
+      - ${DOWNLOADS_DIR}:/downloads

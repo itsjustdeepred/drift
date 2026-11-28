@@ -1,0 +1,17 @@
+services:
+  undertow:
+    build: .
+    # image: undertow:latest
+    container_name: undertow
+    restart: unless-stopped
+    user: "1000:1000"
+    env_file: .env
+    environment:
+      TZ: Europe/London            # schedules (mixes, lyrics backfill, follow sync) use local time
+    ports:
+      - "8095:8095"
+    volumes:
+      - ./data:/data                                   # config.json, jobs, caches
+      - /path/to/music:/music                          # your library (new singles are written here)
+      - /path/to/navidrome/data:/navidrome:ro          # Navidrome's navidrome.db (read-only is enough)
+      # - /path/to/slskd/downloads:/downloads          # only if you enable Soulseek (slskd)

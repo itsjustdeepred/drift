@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="drift_mixes_empty">Ainda não há mixes. O Undertow prepara-os todas as noites com base no que você ouve.</string>
+    <string name="lite_support">Apoie o Drift</string>
+    <string name="drift_login_title">Os seus servidores</string>
+    <string name="drift_login_sub">Navidrome ou qualquer servidor Subsonic, Jellyfin e Emby. Toque num servidor para entrar.</string>
+    <string name="drift_login_empty">Ainda não há servidores.\nAdicione o seu servidor de música para começar a ouvir.</string>
+    <string name="drift_login_add">Adicionar servidor</string>
+</resources>

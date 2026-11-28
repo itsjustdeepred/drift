@@ -1,0 +1,1389 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0B0B0F">
+<title>Undertow Settings</title>
+<style>
+:root {
+  --bg: #0B0B0F; --surface: #16161C; --surface-2: #1D1D25; --surface-3: #24242E; --line: #2A2A34; --line-2: #383844;
+  --text: #FFFFFF; --muted: #A7A7B3; --faint: #74747F;
+  --accent: #1FDF64; --accent-ink: #03170A; --accent-soft: rgba(31,223,100,.12);
+  --amber: #F2B544; --amber-soft: rgba(242,181,68,.12); --red: #FF6B6B; --red-soft: rgba(255,107,107,.12);
+  --r-lg: 14px; --r-md: 10px; --r-sm: 7px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(--font); }
+a { color: var(--accent); }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- header & nav */
+.top { position: sticky; top: 0; z-index: 20; background: rgba(11,11,15,.94); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.top-in { max-width: 1160px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 17px; letter-spacing: -.01em; }
+.brand svg { flex: none; }
+.brand .ver { color: var(--faint); font-weight: 400; font-size: 13px; }
+.top .spacer { flex: 1; }
+.linkbtn { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 6px 8px; border-radius: var(--r-sm); font-size: 14px; }
+.linkbtn:hover { color: var(--text); background: var(--surface); }
+
+.shell { max-width: 1160px; margin: 0 auto; padding: 24px 20px 140px; display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 36px; }
+nav.side { position: sticky; top: 76px; align-self: start; display: flex; flex-direction: column; gap: 2px; }
+nav.side a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--r-md); color: var(--muted); text-decoration: none; font-weight: 500; }
+nav.side a:hover { color: var(--text); background: var(--surface); }
+nav.side a[aria-current="page"] { color: var(--text); background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
+nav.side a .n-dot { margin-left: auto; }
+nav.side a .n-err { margin-left: auto; background: var(--red); color: #200; font-size: 11px; font-weight: 700; border-radius: 9px; padding: 0 6px; line-height: 18px; }
+nav.side .sep { height: 1px; background: var(--line); margin: 8px 12px; }
+
+main { min-width: 0; max-width: 820px; }
+.page-h { margin: 0 0 4px; font-size: 26px; font-weight: 650; letter-spacing: -.02em; }
+.page-intro { margin: 0 0 22px; color: var(--muted); max-width: 64ch; }
+.notice { border: 1px solid var(--line); border-left: 3px solid var(--amber); background: var(--surface); border-radius: var(--r-md); padding: 10px 14px; color: var(--muted); font-size: 14px; margin: 0 0 18px; }
+
+/* ---------- cards */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); margin: 0 0 18px; }
+.card-h { display: flex; gap: 16px; align-items: flex-start; padding: 18px 20px 0; }
+.card-h .t { flex: 1; min-width: 0; }
+.card-h h3 { margin: 0; font-size: 17px; font-weight: 620; letter-spacing: -.01em; }
+.card-h p { margin: 3px 0 0; color: var(--muted); font-size: 14px; max-width: 62ch; }
+.card-b { border: 0; margin: 0; padding: 8px 20px 18px; min-width: 0; }
+.card-b:disabled .field, .card-b:disabled .tests, .card-b:disabled .more, .card-b:disabled .custom { opacity: .42; }
+details.card > summary { list-style: none; cursor: pointer; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary .card-h { padding-bottom: 18px; }
+details.card[open] > summary .card-h { padding-bottom: 0; }
+.chev { flex: none; width: 22px; height: 22px; color: var(--muted); transition: transform .15s; margin-top: 1px; }
+details[open] > summary .chev { transform: rotate(90deg); }
+
+/* ---------- fields */
+.field { padding: 12px 0; border-top: 1px solid var(--line); }
+.card-b > .field:first-child, .more-b > .field:first-child, fieldset.dep:first-child > .field { border-top: 0; }
+.field > label.lbl, .field > .lbl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 560; margin-bottom: 7px; }
+.help { color: var(--muted); font-size: 13.5px; margin-top: 6px; max-width: 64ch; }
+.err { color: var(--red); font-size: 13.5px; margin-top: 6px; font-weight: 500; }
+.err:empty { display: none; }
+.field.bad input[type=text], .field.bad input[type=password], .field.bad input[type=number], .field.bad select, .field.bad .chips-box { border-color: var(--red); }
+.tag { font-size: 11.5px; font-weight: 500; color: var(--muted); border: 1px solid var(--line-2); border-radius: 6px; padding: 0 6px; line-height: 18px; }
+.tag.restart { color: var(--amber); border-color: rgba(242,181,68,.4); }
+fieldset.dep { border: 0; margin: 0; padding: 0 0 0 18px; border-left: 2px solid var(--line); min-width: 0; }
+fieldset.dep:disabled { opacity: .42; }
+
+input[type=text], input[type=password], input[type=number], input[type=url], select {
+  width: 100%; max-width: 520px; height: 42px; background: var(--bg); border: 1px solid var(--line-2); border-radius: var(--r-md); padding: 0 12px; outline: none; }
+input::placeholder { color: var(--faint); }
+input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+input:disabled, select:disabled { cursor: not-allowed; }
+select { appearance: none; padding-right: 36px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23A7A7B3' stroke-width='1.6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 13px center; }
+select option { background: var(--surface); }
+.mono { font-family: var(--mono); font-size: 13.5px; }
+.num { display: inline-flex; align-items: center; gap: 10px; }
+.num input { width: 120px; }
+.num .unit { color: var(--muted); }
+.inrow { display: flex; gap: 8px; max-width: 520px; }
+.inrow input { flex: 1; min-width: 0; }
+.preview { font-size: 13px; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
+.preview code { font-family: var(--mono); color: var(--text); background: var(--surface-2); padding: 1px 6px; border-radius: 5px; }
+
+/* boolean row */
+.field.bool { display: flex; align-items: flex-start; gap: 16px; }
+.field.bool .bt { flex: 1; min-width: 0; }
+.field.bool .bt > label { font-weight: 560; cursor: pointer; display: inline-flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.field.bool .help { margin-top: 2px; }
+.field.check { display: flex; gap: 12px; align-items: flex-start; }
+.field.check .bt { flex: 1; }
+.field.check .bt > label { font-weight: 560; cursor: pointer; }
+.field.check .help { margin-top: 1px; }
+
+.switch { appearance: none; flex: none; width: 46px; height: 28px; border-radius: 14px; background: #3A3A46; position: relative; cursor: pointer; margin: 0; transition: background .15s; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #D9D9E0; transition: transform .15s, background .15s; }
+.switch:checked { background: var(--accent); }
+.switch:checked::after { transform: translateX(18px); background: #fff; }
+.switch:disabled { cursor: not-allowed; }
+.switch.big { width: 54px; height: 32px; border-radius: 16px; }
+.switch.big::after { width: 26px; height: 26px; }
+.switch.big:checked::after { transform: translateX(22px); }
+input[type=checkbox].box { appearance: none; flex: none; width: 22px; height: 22px; margin: 1px 0 0; border: 1.5px solid var(--line-2); border-radius: 6px; background: var(--bg); cursor: pointer; display: grid; place-items: center; }
+input[type=checkbox].box:checked { background: var(--accent); border-color: var(--accent); }
+input[type=checkbox].box:checked::after { content: ""; width: 6px; height: 11px; border: solid var(--accent-ink); border-width: 0 2.5px 2.5px 0; transform: translateY(-1px) rotate(45deg); }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: var(--r-md); border: 1px solid var(--line-2); background: var(--surface-2); cursor: pointer; font-weight: 560; white-space: nowrap; text-decoration: none; color: var(--text); }
+.btn:hover:not(:disabled) { background: var(--surface-3); border-color: #4A4A58; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 650; }
+.btn.primary:hover:not(:disabled) { background: #3BE97A; border-color: #3BE97A; }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+.btn.ghost:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
+.btn.sm { height: 32px; padding: 0 12px; font-size: 14px; }
+.iconbtn { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; border: 0; background: transparent; color: var(--muted); cursor: pointer; flex: none; }
+.iconbtn:hover:not(:disabled) { color: var(--text); background: var(--surface-3); }
+.iconbtn:disabled { opacity: .3; cursor: default; }
+.iconbtn svg { width: 16px; height: 16px; }
+
+/* more options */
+details.more { margin-top: 12px; border-top: 1px solid var(--line); }
+details.more > summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; color: var(--muted); font-weight: 560; padding: 12px 0 2px; font-size: 14px; width: fit-content; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary:hover { color: var(--text); }
+details.more > summary .chev { width: 18px; height: 18px; }
+details.more > summary .cnt { color: var(--faint); font-weight: 400; }
+.more-b { padding-top: 4px; }
+
+/* tests */
+.tests { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 0 4px; }
+.tres { display: inline-flex; align-items: flex-start; gap: 8px; font-size: 14px; color: var(--muted); min-width: 0; max-width: 100%; }
+.tres .msg { overflow-wrap: anywhere; }
+.tres.ok { color: var(--accent); } .tres.bad { color: var(--red); } .tres.warn { color: var(--amber); }
+.spin { width: 15px; height: 15px; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--accent); animation: spin .8s linear infinite; flex: none; margin-top: 2px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } .switch, .switch::after, .chev { transition: none; } }
+
+/* chips */
+.chips-box { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-width: 620px; min-height: 42px; background: var(--bg); border: 1px solid var(--line-2); border-radius: var(--r-md); padding: 5px 6px; cursor: text; }
+.chips-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.chips-box input { flex: 1; min-width: 140px; height: 30px; border: 0; background: transparent; outline: none; padding: 0 6px; box-shadow: none !important; max-width: none; }
+.chip { display: inline-flex; align-items: center; gap: 2px; height: 30px; padding: 0 4px 0 10px; border-radius: 15px; background: var(--surface-3); font-size: 14px; max-width: 100%; }
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip button { width: 24px; height: 24px; border: 0; background: transparent; color: var(--muted); border-radius: 50%; cursor: pointer; display: grid; place-items: center; }
+.chip button:hover { color: var(--text); background: rgba(255,255,255,.08); }
+.chip button svg { width: 12px; height: 12px; }
+.suggest { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; font-size: 13px; color: var(--faint); }
+.suggest button { height: 28px; border-radius: 14px; border: 1px dashed var(--line-2); background: transparent; color: var(--muted); padding: 0 10px; cursor: pointer; font-size: 13.5px; }
+.suggest button:hover { color: var(--text); border-color: var(--muted); }
+/* ordered chips */
+.order { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ochip { display: inline-flex; align-items: center; gap: 2px; height: 36px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line-2); padding: 0 4px 0 6px; }
+.ochip .rank { font-size: 12px; color: var(--accent-ink); background: var(--accent); width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; font-weight: 700; margin-right: 6px; }
+.ochip .nm { font-weight: 600; text-transform: uppercase; font-size: 13.5px; letter-spacing: .02em; margin-right: 4px; }
+.ochip .iconbtn { width: 26px; height: 26px; }
+.order .addfmt { height: 36px; width: 120px; }
+
+/* object lists (mappings, families) */
+.olist { display: flex; flex-direction: column; gap: 10px; max-width: 680px; }
+.orow { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; display: flex; gap: 10px; align-items: flex-start; }
+.orow .ofields { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0 14px; }
+.orow .ofields .field { border-top: 0; padding: 4px 0; }
+.orow .ofields .field.wide { grid-column: 1 / -1; }
+.orow .ofields .field > .lbl { font-size: 13.5px; margin-bottom: 4px; }
+.orow .ofields .help { display: none; }
+.orow .oact { display: flex; gap: 2px; padding-top: 24px; }
+.empty { color: var(--faint); font-size: 14px; padding: 4px 0; }
+
+/* ---------- overview */
+.facts { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: -6px 0 22px; color: var(--muted); font-size: 14px; }
+.facts b { color: var(--text); font-weight: 560; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 16px 16px 14px 18px; display: flex; flex-direction: column; gap: 10px; position: relative; overflow: hidden; }
+.tile::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--line-2); }
+.tile.s-ok::before { background: var(--accent); } .tile.s-warn::before { background: var(--amber); } .tile.s-bad::before { background: var(--red); }
+.tile-h { display: flex; gap: 12px; align-items: flex-start; }
+.tile-h .t { flex: 1; min-width: 0; }
+.tile-h h3 { margin: 0; font-size: 16.5px; font-weight: 620; }
+.tile-h .what { color: var(--muted); font-size: 13.5px; margin-top: 1px; }
+.tstat { display: flex; gap: 9px; align-items: flex-start; font-size: 14px; min-height: 22px; }
+.tstat .txt { overflow-wrap: anywhere; }
+.tstat .sub2 { color: var(--faint); font-size: 13px; display: block; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); flex: none; margin-top: 6px; }
+.dot.ok { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.dot.warn { background: var(--amber); box-shadow: 0 0 0 3px var(--amber-soft); }
+.dot.bad { background: var(--red); box-shadow: 0 0 0 3px var(--red-soft); }
+.dot.off { background: #4A4A55; }
+.tile .tact { margin-top: auto; display: flex; gap: 8px; }
+.pending { color: var(--amber); font-size: 13px; }
+
+/* ---------- catalog */
+.auto-group { display: flex; gap: 14px; align-items: center; padding: 14px 16px; border: 1px dashed var(--line-2); border-radius: var(--r-md); color: var(--muted); font-size: 14px; margin-bottom: 14px; }
+.auto-group b { color: var(--text); display: block; font-size: 15px; }
+.grp { border: 1px solid var(--line); background: var(--surface-2); border-radius: var(--r-md); margin-bottom: 14px; }
+.grp-h { display: flex; gap: 8px; align-items: center; padding: 10px 10px 10px 14px; border-bottom: 1px solid var(--line); }
+.grp-h input.gtitle { flex: 1; min-width: 0; height: 38px; font-weight: 600; font-size: 15.5px; background: transparent; border-color: transparent; padding: 0 8px; max-width: none; }
+.grp-h input.gtitle:hover { border-color: var(--line-2); }
+.grp-h input.gtitle:focus { background: var(--bg); }
+.grp-h .gkey { color: var(--faint); font-size: 12.5px; white-space: nowrap; }
+.grp .note { color: var(--muted); font-size: 13.5px; padding: 8px 14px 0; }
+.pl { display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 14px; border-top: 1px solid var(--line); min-height: 58px; }
+.pl:first-child { border-top: 0; }
+.pl .cov { width: 42px; height: 42px; border-radius: 6px; background: var(--surface-3); flex: none; object-fit: cover; display: grid; place-items: center; color: var(--faint); font-size: 11px; font-weight: 700; }
+.pl .pt { flex: 1; min-width: 0; }
+.pl .pn { font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl .pm { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl .pm.bad { color: var(--amber); }
+.pl a.iconbtn { text-decoration: none; }
+.grp .add { display: flex; gap: 8px; padding: 10px 14px 12px; border-top: 1px solid var(--line); }
+.grp .add input { flex: 1; min-width: 0; max-width: none; height: 38px; }
+.grp .add .btn { height: 38px; }
+.grp .adderr { padding: 0 14px 10px; }
+.grp .err.gerr { padding: 0 14px 8px; }
+.grp-list { min-height: 0; }
+
+/* ---------- save bar, toast, login */
+.savebar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); pointer-events: none; display: flex; justify-content: center; }
+.savebar-in { pointer-events: auto; display: flex; align-items: center; gap: 10px; background: #1F1F28; border: 1px solid var(--line-2); border-radius: 14px; padding: 8px 8px 8px 18px; box-shadow: 0 12px 40px rgba(0,0,0,.55); width: min(640px, 100%); }
+.savebar-in .what { flex: 1; font-weight: 560; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.savebar-in .what::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); flex: none; }
+.toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 40; background: #24242E; border: 1px solid var(--line-2); border-radius: 12px; padding: 11px 16px; box-shadow: 0 10px 30px rgba(0,0,0,.5); display: flex; gap: 10px; align-items: flex-start; max-width: min(520px, calc(100vw - 32px)); font-size: 14.5px; }
+.toast.ok::before, .toast.bad::before { content: ""; width: 9px; height: 9px; border-radius: 50%; margin-top: 6px; flex: none; background: var(--accent); }
+.toast.bad::before { background: var(--red); }
+
+.login { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; }
+.login form { width: 100%; max-width: 420px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 28px 24px 24px; }
+.login .brand { margin-bottom: 22px; }
+.login h1 { margin: 0 0 6px; font-size: 22px; letter-spacing: -.01em; }
+.login .lead { color: var(--muted); margin: 0 0 20px; font-size: 14.5px; }
+.login label.lbl { display: block; font-weight: 560; margin-bottom: 7px; }
+.login .inrow { max-width: none; }
+.login .remember { display: flex; gap: 10px; align-items: center; margin: 16px 0 20px; cursor: pointer; color: var(--muted); }
+.login .btn.primary { width: 100%; height: 46px; font-size: 15.5px; }
+.login code { font-family: var(--mono); font-size: 13px; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; color: var(--text); }
+
+.ro-list { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; font-size: 14px; padding: 10px 0 4px; }
+.ro-list dt { color: var(--muted); }
+.ro-list dd { margin: 0; overflow-wrap: anywhere; }
+.loading { color: var(--muted); padding: 40px 0; }
+
+/* ---------- responsive */
+@media (max-width: 900px) {
+  .shell { grid-template-columns: 1fr; gap: 0; padding: 0 0 140px; }
+  nav.side { position: sticky; top: 57px; z-index: 15; flex-direction: row; overflow-x: auto; gap: 4px; padding: 8px 12px; background: rgba(11,11,15,.96); border-bottom: 1px solid var(--line); scrollbar-width: none; }
+  nav.side::-webkit-scrollbar { display: none; }
+  nav.side a { flex: none; padding: 7px 12px; border-radius: 18px; font-size: 14px; }
+  nav.side a[aria-current="page"] { box-shadow: none; background: var(--surface-3); }
+  nav.side a .n-dot, nav.side a .n-err { margin-left: 2px; }
+  nav.side .sep { display: none; }
+  main { padding: 20px 16px 0; max-width: none; }
+  .top-in { padding: 12px 16px; }
+}
+@media (max-width: 560px) {
+  body { font-size: 15px; }
+  .page-h { font-size: 23px; }
+  .tiles { grid-template-columns: 1fr; }
+  .card-h { padding: 16px 16px 0; }
+  .card-b { padding: 6px 16px 16px; }
+  details.card > summary .card-h { padding-bottom: 16px; }
+  .orow { flex-direction: column; gap: 4px; }
+  .orow .oact { padding-top: 0; align-self: flex-end; }
+  .savebar-in { padding-left: 14px; }
+  .savebar-in .btn { padding: 0 12px; }
+  .grp-h .gkey { display: none; }
+  .toast { bottom: 92px; }
+  .ro-list { grid-template-columns: 1fr; gap: 0; }
+  .ro-list dd { margin-bottom: 8px; }
+}
+</style>
+</head>
+<body>
+<div id="app"><div class="loading" style="text-align:center">Loading…</div></div>
+<div class="savebar" id="savebar" hidden>
+  <div class="savebar-in" role="region" aria-label="Unsaved changes">
+    <div class="what" id="dirty-text" aria-live="polite"></div>
+    <button class="btn ghost" id="discard" type="button">Discard</button>
+    <button class="btn primary" id="save" type="button">Save changes</button>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+"use strict";
+/* ================================================================ basics */
+const TOKEN_KEY = "undertow.token";
+const MASK = "••••";
+const ICON = {
+  x: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
+  up: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10l4-4 4 4"/></svg>',
+  down: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>',
+  left: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4L6 8l4 4"/></svg>',
+  right: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4l4 4-4 4"/></svg>',
+  chev: '<svg class="chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l5 5-5 5"/></svg>',
+  ext: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h4v4M13 3L7 9M11 9.5V13H3V5h3.5"/></svg>',
+  logo: '<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="7" fill="#16161C" stroke="#2A2A34"/><path d="M5 10c2.2-2.4 4.4-2.4 6.6 0s4.4 2.4 6.6 0 2.9-1.6 2.9-1.6M5 15.5c2.2-2.4 4.4-2.4 6.6 0s4.4 2.4 6.6 0 2.9-1.6 2.9-1.6" fill="none" stroke="#1FDF64" stroke-width="2" stroke-linecap="round"/><path d="M5 20.5c2.2-2.2 4.4-2.2 6.6 0s4.4 2.2 6.6 0" fill="none" stroke="#1FDF64" stroke-opacity=".4" stroke-width="2" stroke-linecap="round"/></svg>',
+};
+
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "html") e.innerHTML = v;
+    else if (k.startsWith("on") && typeof v === "function") e.addEventListener(k.slice(2), v);
+    else if (k === "value") e.value = v;
+    else if (k === "checked") e.checked = !!v;
+    else if (k === "disabled") e.disabled = !!v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat(Infinity)) if (k !== null && k !== undefined && k !== false) e.append(k.nodeType ? k : document.createTextNode(String(k)));
+  return e;
+}
+const icon = (name) => h("span", { html: ICON[name], style: "display:contents" });
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const idOf = (path) => "f-" + path.replace(/[^a-z0-9]+/gi, "-");
+function getAt(obj, path) { return (Array.isArray(path) ? path : path.split(".")).reduce((o, k) => (o == null ? undefined : o[k]), obj); }
+function humanize(k) { return String(k).replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()); }
+function plural(n, one, many) { return `${n.toLocaleString()} ${n === 1 ? one : (many || one + "s")}`; }
+
+/* token: localStorage when "remember" is ticked, otherwise this tab only */
+function getToken() {
+  try { return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; }
+}
+function setToken(t, remember) {
+  try {
+    localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY);
+    if (t) (remember ? localStorage : sessionStorage).setItem(TOKEN_KEY, t);
+  } catch {}
+}
+
+class AuthError extends Error {}
+async function api(method, path, body) {
+  const r = await fetch(path, { method, headers: { "Authorization": "Bearer " + getToken(), "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body) });
+  if (r.status === 401) { showLogin("That token was not accepted. Check it and try again."); throw new AuthError("auth"); }
+  if (r.status === 503) {
+    let d = null; try { d = await r.json(); } catch {}
+    if (d && /UNDERTOW_TOKEN/.test(d.detail || "")) { showLogin(null, true); throw new AuthError("no token"); }
+    return { status: r.status, data: d };
+  }
+  let data = null; try { data = await r.json(); } catch {}
+  return { status: r.status, data };
+}
+
+let toastTimer = 0;
+function toast(msg, kind = "ok", ms = 3200) {
+  const t = document.getElementById("toast");
+  t.className = "toast " + kind; t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+}
+
+/* ================================================================ state */
+let schema = null, saved = null, draft = null, env = {};
+let statusData = null, users = null, usersErr = "";
+const bound = new Map();          // path -> [controls] for booleans shown in more than one place
+const overviewTests = {};         // svc -> {state, ok, message}
+const plInfo = {};                // playlist ref -> {name, cover, count} | {error} | {loading}
+let current = "overview";
+let errorsByPath = {};
+
+/* ================================================================ schema helpers */
+function deref(s) {
+  if (!s) return {};
+  if (s.$ref) { const d = schema.$defs[s.$ref.split("/").pop()]; const o = { ...d, ...s }; delete o.$ref; if (!s.title) o.title = undefined; return o; }
+  if (s.allOf && s.allOf.length === 1 && s.allOf[0].$ref) { const o = { ...deref(s.allOf[0]), ...s }; delete o.allOf; return o; }
+  if (s.anyOf) { const nn = s.anyOf.filter((x) => x.type !== "null"); if (nn.length === 1) return { ...deref(nn[0]), ...s, anyOf: undefined }; }
+  return s;
+}
+function fieldSchema(path) {
+  let s = schema;
+  for (const k of path.split(".")) {
+    s = deref(s);
+    if (/^\d+$/.test(k)) s = deref(s.items);
+    else s = deref((s.properties || {})[k]);
+  }
+  return s || {};
+}
+function isObject(s) { s = deref(s); return s.type === "object" || !!s.properties; }
+
+/* every leaf path of the schema (objects recursed, arrays are leaves) */
+function leafPaths(s = schema, prefix = "") {
+  const out = [];
+  for (const [k, raw] of Object.entries(deref(s).properties || {})) {
+    const p = prefix ? prefix + "." + k : k;
+    const d = deref(raw);
+    if (isObject(d)) out.push(...leafPaths(d, p)); else out.push(p);
+  }
+  return out;
+}
+
+function changedPaths() {
+  if (!schema) return [];
+  return leafPaths().filter((p) => !same(getAt(draft, p), getAt(saved, p)));
+}
+
+function setAt(path, val) {
+  const parts = path.split(".");
+  const parent = getAt(draft, parts.slice(0, -1));
+  parent[parts[parts.length - 1]] = val;
+  onChange(path);
+}
+
+function onChange(path) {
+  for (const c of bound.get(path) || []) if (c.type === "checkbox" && c.checked !== !!getAt(draft, path)) c.checked = !!getAt(draft, path);
+  applyDeps();
+  updateDirty();
+  if (current === "overview") refreshTiles();
+}
+
+/* ================================================================ labels that are not in the schema */
+const ENUM_LABELS = {
+  "downloads.youtube.codec": { best: "Original stream (no re-encoding)", opus: "Opus", m4a: "M4A (AAC)", mp3: "MP3", flac: "FLAC", vorbis: "Ogg Vorbis" },
+  "server.log_level": { DEBUG: "Debug (very detailed)", INFO: "Normal", WARNING: "Warnings and errors", ERROR: "Errors only" },
+};
+const KNOWN_FORMATS = ["flac", "alac", "wav", "aiff", "ape", "wv", "mp3", "m4a", "aac", "opus", "ogg"];
+const COUNTRIES = ("AD AE AF AG AI AL AM AO AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BY BZ CA CD CF CG CH CI CK CL CM CN CO CR CU CV CW CY CZ " +
+  "DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GT GU GW GY HK HN HR HT HU ID IE IL IM IN IQ IR IS IT JE JM JO JP " +
+  "KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ " +
+  "OM PA PE PF PG PH PK PL PM PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TG TH TJ TK TL TM TN TO TR TT TV TW TZ " +
+  "UA UG US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW").split(" ");
+let regionNames = null;
+try { regionNames = new Intl.DisplayNames(["en"], { type: "region" }); } catch {}
+const countryName = (c) => { try { return (regionNames && regionNames.of(c)) || c; } catch { return c; } };
+
+/* ================================================================ page layout */
+/* Each section lists cards; each card lists essential fields and "more" fields (schema paths).
+   Every schema leaf not placed here ends up in Advanced → Other settings, so nothing is hidden. */
+const SECTIONS = [
+  { id: "overview", title: "Overview" },
+  { id: "library", title: "Library", intro: "Where Undertow finds your Navidrome library. Everything else depends on this.", cards: [
+    { id: "card-navidrome", title: "Navidrome", desc: "Undertow reads Navidrome's database to know your tracks, users and listening history, and reads the music files for waveforms and lyrics.",
+      fields: ["library.navidrome_db", "library.music_dir", { test: "navidrome_db", label: "Test library" }, "library.default_user"],
+      more: ["library.navidrome_url", "library.path_mapping", "library.match_cache_ttl"] },
+    { id: "card-waves", title: "Waveforms", desc: "The shape of each track drawn in the player's seek bar. Computed with ffmpeg the first time a track is played.",
+      toggle: "waveforms.enabled", fields: [], more: ["waveforms.bars", "waveforms.max_concurrent", "waveforms.cache_dir"] },
+  ]},
+  { id: "downloads", title: "Downloads", intro: "Get tracks and albums you don't have yet. Each source is optional; turn on only the services you run.",
+    notice: "Download only music you have the right to download, and respect the terms of the services you use.", cards: [
+    { id: "card-search", title: "Search", desc: "Find any track or album from the app and see what's missing from your library. Uses the public Deezer catalog for names and covers only. Downloads need it.",
+      toggle: "metadata.deezer_enabled", fields: [{ test: "deezer" }], more: ["metadata.timeout"] },
+    { id: "card-youtube", title: "YouTube Music", desc: "Fast single-track downloads with yt-dlp. Quality is lossy (usually Opus around 130–160 kbps). Nothing to set up: yt-dlp is built in.",
+      toggle: "downloads.youtube.enabled", fields: ["downloads.youtube.codec", { test: "youtube", label: "Check yt-dlp" }],
+      more: ["downloads.youtube.auto_update", "downloads.youtube.cookies_file", "downloads.youtube.duration_tolerance", "downloads.youtube.format"] },
+    { id: "card-slskd", title: "Soulseek", desc: "Lossless or high-quality files from the Soulseek network, through your own slskd server. Slower than YouTube.",
+      toggle: "downloads.slskd.enabled", fields: ["downloads.slskd.url", "downloads.slskd.api_key", { test: "slskd" }, "downloads.slskd.upgrade_after_youtube"],
+      more: ["downloads.slskd.downloads_dir", "downloads.slskd.formats", "downloads.slskd.min_bitrate", "downloads.slskd.search_timeout",
+             "downloads.slskd.transfer_timeout", "downloads.slskd.duration_tolerance"] },
+    { id: "card-lidarr", title: "Lidarr", desc: "Whole albums. Undertow looks the album up and hands it to your Lidarr server, which uses its own indexers and download clients.",
+      toggle: "downloads.lidarr.enabled", fields: ["downloads.lidarr.url", "downloads.lidarr.api_key", { test: "lidarr" }],
+      more: ["downloads.lidarr.root_folder", "downloads.lidarr.quality_profile_id", "downloads.lidarr.metadata_profile_id",
+             "downloads.lidarr.give_up_hours", "downloads.lidarr.path_mapping"] },
+    { id: "card-saving", title: "Saving new tracks", desc: "Single tracks are saved inside your music folder, where Navidrome finds them on its next scan.",
+      fields: ["library.singles_subdir"], more: ["library.singles_template", "downloads.max_concurrent_tracks"] },
+  ]},
+  { id: "lyrics", title: "Lyrics", intro: "Synced lyrics from LRCLIB, saved as a .lrc file next to each song. Navidrome shows them right away, without a rescan.", cards: [
+    { id: "card-lyrics", title: "Synced lyrics", desc: "Fetched for every new download, and when the app asks for a song that has none.",
+      toggle: "lyrics.enabled", fields: ["lyrics.on_demand", { test: "lrclib", label: "Test LRCLIB" }],
+      more: ["lyrics.write_plain_txt", "lyrics.duration_tolerance", "lyrics.on_demand_negative_cache_days", "lyrics.pause_seconds", "lyrics.lrclib_url", "lyrics.providers"] },
+    { id: "card-backfill", title: "Fill in missing lyrics every night", desc: "Goes through your library a bit at a time and adds lyrics to songs that don't have them.",
+      toggle: "lyrics.backfill_enabled", fields: ["lyrics.backfill_hour"], more: ["lyrics.backfill_limit", "lyrics.retry_after_days"] },
+  ]},
+  { id: "playlists", title: "Charts & playlists", intro: "Editorial playlists and charts from Spotify, Deezer and Last.fm, matched against your library so you can play what you have and download the rest.", cards: [
+    { id: "card-sources", title: "Playlist sources", desc: "Where playlists and charts come from. Spotify and Deezer work without an account.",
+      fields: ["playlists.providers.spotify", "playlists.providers.deezer", "playlists.providers.lastfm",
+               { path: "lastfm.api_key", dep: "playlists.providers.lastfm" }, { test: ["spotify", "lastfm"] }],
+      more: ["playlists.cache_ttl_hours", "playlists.max_tracks"] },
+    { id: "card-charts", title: "Charts", desc: "Top tracks for a country, shown at the top of the playlists screen.",
+      fields: ["playlists.chart_country", "playlists.include_global_charts"] },
+    { id: "card-follow", title: "Followed playlists", desc: "Playlists you follow in the app are refreshed every day. For those with auto-download on, new tracks you don't have are downloaded.",
+      toggle: "playlists.follow_sync_enabled", fields: ["playlists.follow_sync_hour"] },
+    { id: "card-catalog", title: "Playlist groups", desc: "The rows of playlists shown in the app, in this order. Paste a Spotify or Deezer playlist link to add one.",
+      custom: "catalog" },
+  ]},
+  { id: "mixes", title: "Mixes", intro: "Personal “made for you” mixes, rebuilt every night from what each person listens to in Navidrome.", cards: [
+    { id: "card-mixes", title: "Made for you", desc: "Who gets mixes, and when they are rebuilt.",
+      toggle: "mixes.enabled", fields: ["mixes.users", "mixes.rebuild_hour"], more: ["mixes.output_dir"] },
+    { id: "card-mixtypes", title: "Which mixes to make", desc: "Pick the mixes that appear in the app.", dep: "mixes.enabled",
+      fields: ["mixes.daily_mix_count", { path: "mixes.discover_weekly", as: "check" }, { path: "mixes.release_radar", as: "check" },
+               { path: "mixes.release_radar_missing", as: "check", dep: "mixes.release_radar" }, { path: "mixes.on_repeat", as: "check" }, { path: "mixes.rediscover", as: "check" }] },
+    { id: "card-libpl", title: "Library playlists", desc: "Playlists built from the whole library rather than from listening history.", dep: "mixes.enabled",
+      fields: ["mixes.extra_users", { path: "mixes.decades", as: "check" }, { path: "mixes.dance", as: "check" }, { path: "mixes.most_played", as: "check" }],
+      more: ["mixes.seasonal_words"] },
+    { id: "card-audiomuse", title: "Sound-alike tracks", desc: "Optional. AudioMuse-AI analyses your music so mixes can include tracks that sound like the ones you love, not just ones you've played.",
+      fields: ["mixes.audiomuse_url", "mixes.audiomuse_token", { test: "audiomuse" }] },
+    { id: "card-families", title: "Genre families", desc: "How tracks are grouped into Daily Mixes. The defaults suit most libraries.", collapsed: true, dep: "mixes.enabled",
+      fields: ["mixes.families"] },
+    { id: "card-native", title: "Mixes as Navidrome playlists", desc: "Copies mixes into Navidrome as regular playlists, so other apps see them too. This is done by the nd_playlists.py command on the host, which needs write access to Navidrome's database.",
+      collapsed: true, fields: ["native_playlists.users", "native_playlists.prefix", "native_playlists.navidrome_db_rw"] },
+  ]},
+  { id: "advanced", title: "Advanced", intro: "Settings most people never need to change.", cards: [
+    { id: "card-exclusions", title: "Exclude content from mixes", desc: "Keep some tracks out of mixes and recommendations, by playlist, genre or name. Off unless you turn it on.",
+      collapsed: true, toggle: "mixes.exclusions.enabled",
+      fields: ["mixes.exclusions.playlists", "mixes.exclusions.users", "mixes.exclusions.genres", "mixes.exclusions.words", "mixes.exclusions.artist_share"] },
+    { id: "card-server", title: "Server", desc: "The access token, data folder and port are set in docker compose and need a container restart to change.",
+      collapsed: true, fields: [{ custom: "env" }, "server.log_level", "server.cors_origins"] },
+  ]},
+];
+
+/* ================================================================ overview features */
+const FEATURES = [
+  { id: "library", name: "Music library", what: "Navidrome database and music files", section: "library", card: "card-navidrome", test: "navidrome_db",
+    need: [["library.navidrome_db", "the Navidrome database path"]] },
+  { id: "search", name: "Search", what: "Find tracks and albums from the app", toggle: "metadata.deezer_enabled", section: "downloads", card: "card-search", test: "deezer" },
+  { id: "youtube", name: "YouTube Music", what: "Quick single-track downloads", toggle: "downloads.youtube.enabled", section: "downloads", card: "card-youtube", test: "youtube" },
+  { id: "slskd", name: "Soulseek", what: "Lossless downloads via slskd", toggle: "downloads.slskd.enabled", section: "downloads", card: "card-slskd", test: "slskd",
+    need: [["downloads.slskd.url", "your slskd address"], ["downloads.slskd.api_key", "the slskd API key"]] },
+  { id: "lidarr", name: "Lidarr", what: "Whole-album downloads", toggle: "downloads.lidarr.enabled", section: "downloads", card: "card-lidarr", test: "lidarr",
+    need: [["downloads.lidarr.url", "your Lidarr address"], ["downloads.lidarr.api_key", "the Lidarr API key"]] },
+  { id: "lyrics", name: "Lyrics", what: "Synced lyrics from LRCLIB", toggle: "lyrics.enabled", section: "lyrics", card: "card-lyrics", test: "lrclib" },
+  { id: "mixes", name: "Mixes", what: "Made-for-you mixes every night", toggle: "mixes.enabled", section: "mixes", card: "card-mixes" },
+  { id: "audiomuse", name: "Sound-alike tracks", what: "AudioMuse-AI similarity for mixes", section: "mixes", card: "card-audiomuse", test: "audiomuse",
+    optional: [["mixes.audiomuse_url", "Not set up — mixes use listening history only"]] },
+  { id: "charts", name: "Charts & playlists", what: "Spotify and Deezer playlists", section: "playlists", card: "card-sources", test: "spotify", testIf: "playlists.providers.spotify" },
+  { id: "follow", name: "Followed playlists", what: "Daily refresh and auto-download", toggle: "playlists.follow_sync_enabled", section: "playlists", card: "card-follow" },
+  { id: "lastfm", name: "Last.fm charts", what: "Country charts from Last.fm", toggle: "playlists.providers.lastfm", section: "playlists", card: "card-sources", test: "lastfm",
+    need: [["lastfm.api_key", "a Last.fm API key"]] },
+  { id: "waves", name: "Waveforms", what: "Seek-bar waveforms in the player", toggle: "waveforms.enabled", section: "library", card: "card-waves" },
+];
+const SERVICE_NAME = { navidrome_db: "the Navidrome database", slskd: "slskd", lidarr: "Lidarr", audiomuse: "AudioMuse-AI", lastfm: "Last.fm",
+  lrclib: "LRCLIB", deezer: "Deezer", spotify: "Spotify", youtube: "yt-dlp" };
+const SERVICE_URL = { slskd: "downloads.slskd.url", lidarr: "downloads.lidarr.url", audiomuse: "mixes.audiomuse_url", lrclib: "lyrics.lrclib_url" };
+
+/* Turn a test message into plain words. Returns {level: ok|warn|bad, text, raw}. */
+function describeTest(svc, ok, msg, settings) {
+  msg = msg || ""; const raw = msg;
+  if (ok) {
+    let m;
+    if (svc === "slskd" && (m = msg.match(/^slskd\s*(.*?)\s*reachable, Soulseek server:\s*(.*)$/i))) {
+      const state = m[2] || "";
+      const logged = /loggedin/i.test(state.replace(/\s/g, ""));
+      const ver = m[1] ? " " + m[1].split("+")[0] : "";
+      return { level: logged ? "ok" : "warn", raw,
+        text: `Connected to slskd${ver} — ` + (logged ? "Soulseek logged in" : `not logged in to Soulseek (${state.replace(/,\s*/g, ", ").toLowerCase() || "unknown"})`) };
+    }
+    if (svc === "lidarr" && (m = msg.match(/^Lidarr\s+(\S+), root folders:\s*(.*)$/))) {
+      return { level: m[2] === "none" ? "warn" : "ok", raw, text: `Connected to Lidarr ${m[1]}` + (m[2] === "none" ? " — no root folder set up in Lidarr yet" : ` — saves to ${m[2]}`) };
+    }
+    if (svc === "navidrome_db" && (m = msg.match(/^(\d+) tracks, users: ([^;]*)(?:; first file (found|NOT found) at (.*))?$/))) {
+      const n = parseInt(m[1], 10), us = m[2].split(",").map((s) => s.trim()).filter(Boolean);
+      const base = `Connected — ${plural(n, "track")}, ${plural(us.length, "user")}`;
+      const short = (m[4] || "").split("/").slice(-3).join("/");
+      if (m[3] === "NOT found") return { level: "warn", raw, text: `${base}, but the music files aren't found here (looked for …/${short}). Check the music folder, or add a path mapping.` };
+      if (n === 0) return { level: "warn", raw, text: "Connected, but the library is empty. Has Navidrome finished its first scan?" };
+      return { level: "ok", raw, text: base + " (" + us.join(", ") + ")" };
+    }
+    if (svc === "youtube" && (m = msg.match(/^yt-dlp (.+)$/))) return { level: "ok", raw, text: `Ready — yt-dlp ${m[1]}` };
+    if (svc === "deezer") return { level: "ok", raw, text: "Deezer catalog reachable" };
+    if (svc === "lrclib") return { level: "ok", raw, text: "LRCLIB reachable" };
+    if (svc === "spotify") return { level: "ok", raw, text: "Spotify playlists readable" };
+    if (svc === "lastfm") return { level: "ok", raw, text: "Connected to Last.fm" };
+    if (svc === "audiomuse") return { level: /HTTP 2/.test(msg) ? "ok" : "warn", raw, text: /HTTP 2/.test(msg) ? "Connected to AudioMuse-AI" : msg };
+    return { level: "ok", raw, text: msg || "Working" };
+  }
+  const name = SERVICE_NAME[svc] || svc;
+  const url = SERVICE_URL[svc] ? getAt(settings || draft, SERVICE_URL[svc]) : "";
+  if (/URL not set/i.test(msg)) return { level: "warn", raw, text: "Add the address first" };
+  if (/API key not set/i.test(msg)) return { level: "warn", raw, text: "Add the API key first" };
+  if (/401|403|rejected|Invalid API key|Invalid authentication/i.test(msg)) return { level: "bad", raw, text: `${name[0].toUpperCase() + name.slice(1)} refused the key. Copy it again from its settings.` };
+  if (/ConnectError|Name or service not known|nodename|getaddrinfo|Connection refused|No route|Temporary failure in name resolution|URLError/i.test(msg))
+    return { level: "bad", raw, text: `Can't reach ${name}${url ? " at " + url : ""}. Check the address, and that both containers share a network.` };
+  if (/timed out|Timeout/i.test(msg)) return { level: "bad", raw, text: `${name[0].toUpperCase() + name.slice(1)} didn't answer in time${url ? " at " + url : ""}.` };
+  if (/UnsupportedProtocol|InvalidURL|missing an 'http/i.test(msg)) return { level: "bad", raw, text: "The address should start with http:// or https://" };
+  if (svc === "navidrome_db" && /unable to open|no such file|not found|LibraryUnavailable|OperationalError/i.test(msg))
+    return { level: "bad", raw, text: "Can't open the Navidrome database at that path. Check the path and the volume mount." };
+  if (/settings are invalid/.test(msg)) return { level: "bad", raw, text: "Fix the highlighted settings first" };
+  if (/yt-dlp is not installed/.test(msg)) return { level: "bad", raw, text: "yt-dlp isn't installed in this container" };
+  return { level: "bad", raw, text: msg || "Not working" };
+}
+
+/* ================================================================ controls */
+function register(path, ctl) { if (!bound.has(path)) bound.set(path, []); bound.get(path).push(ctl); }
+
+function fieldShell(path, fs, control, opts = {}) {
+  const label = fs.title || humanize(path.split(".").pop());
+  const tags = [];
+  if (fs.restart) tags.push(h("span", { class: "tag restart", title: "Takes effect after the container restarts" }, "Needs restart"));
+  if (fs.widget === "path") tags.push(h("span", { class: "tag", title: "As seen inside the Undertow container (the right side of a docker volume)" }, "Container path"));
+  const lid = control.dataset && control.dataset.focus ? control.dataset.focus : idOf(path);
+  const lbl = opts.labelFor === false ? h("div", { class: "lbl", id: lid + "-l" }, label, tags) : h("label", { class: "lbl", for: lid }, label, tags);
+  return h("div", { class: "field" + (opts.wide ? " wide" : ""), "data-path": path }, lbl, control,
+    fs.description ? h("div", { class: "help", id: lid + "-h" }, fs.description) : null, h("div", { class: "err", id: lid + "-e" }));
+}
+
+function renderField(path, opts = {}) {
+  let fs = fieldSchema(path);
+  const val = getAt(draft, path);
+  const id = idOf(path);
+  const w = fs.widget;
+
+  if (fs.type === "boolean") {
+    const check = opts.as === "check";
+    const cb = h("input", { type: "checkbox", class: check ? "box" : "switch", id, checked: !!val, role: check ? null : "switch", "aria-describedby": fs.description ? id + "-h" : null,
+      onchange: (e) => setAt(path, e.target.checked) });
+    register(path, cb);
+    const tags = fs.restart ? [h("span", { class: "tag restart", title: "Takes effect after the container restarts" }, "Needs restart")] : [];
+    const text = h("div", { class: "bt" }, h("label", { for: id }, fs.title || humanize(path.split(".").pop()), tags),
+      fs.description ? h("div", { class: "help", id: id + "-h" }, fs.description) : null, h("div", { class: "err" }));
+    return h("div", { class: "field " + (check ? "check" : "bool"), "data-path": path }, check ? [cb, text] : [text, cb]);
+  }
+
+  if (w === "hour") {
+    const sel = h("select", { id, style: "max-width:160px", onchange: (e) => setAt(path, parseInt(e.target.value, 10)) },
+      Array.from({ length: 24 }, (_, i) => h("option", { value: String(i), selected: i === val }, String(i).padStart(2, "0") + ":00")));
+    return fieldShell(path, fs, sel);
+  }
+  if (w === "country") {
+    const list = COUNTRIES.map((c) => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1]));
+    if (val && val !== "auto" && !COUNTRIES.includes(val)) list.unshift([val, val]);
+    const sel = h("select", { id, onchange: (e) => setAt(path, e.target.value) },
+      h("option", { value: "auto", selected: val === "auto" }, "Automatic (from the phone)"),
+      list.map(([c, n]) => h("option", { value: c, selected: c === val }, `${n} (${c})`)));
+    return fieldShell(path, fs, sel);
+  }
+  if (w === "user") return fieldShell(path, fs, userSelect(path, val));
+  if (fs.enum) {
+    const labels = ENUM_LABELS[path] || {};
+    const sel = h("select", { id, onchange: (e) => setAt(path, e.target.value) }, fs.enum.map((o) => h("option", { value: o, selected: o === val }, labels[o] || String(o))));
+    return fieldShell(path, fs, sel);
+  }
+  if (fs.type === "integer" || fs.type === "number") {
+    const pct = w === "percent";
+    const shown = val == null ? "" : pct ? Math.round(val * 1000) / 10 : val;
+    const min = fs.minimum ?? fs.exclusiveMinimum, max = fs.maximum ?? fs.exclusiveMaximum;
+    const inp = h("input", { type: "number", id, value: String(shown), inputmode: fs.type === "integer" && !pct ? "numeric" : "decimal",
+      step: pct ? "1" : fs.type === "integer" ? "1" : "0.1", min: min == null ? null : pct ? min * 100 : min, max: max == null ? null : pct ? max * 100 : max,
+      oninput: (e) => {
+        const v = e.target.value.trim();
+        let n = v === "" ? null : (fs.type === "integer" && !pct ? parseInt(v, 10) : parseFloat(v));
+        if (n !== null && Number.isNaN(n)) n = null;
+        if (n !== null && pct) n = Math.round(n * 10) / 1000;
+        setAt(path, n);
+      } });
+    const unit = fs.unit && fs.unit !== "id" ? fs.unit : "";
+    const range = min != null && max != null && max < 100000 ? `${pct ? min * 100 : min}–${pct ? max * 100 : max}` : "";
+    return fieldShell(path, fs, h("div", { class: "num" }, inp, unit ? h("span", { class: "unit" }, unit) : null,
+      range ? h("span", { class: "unit", style: "color:var(--faint);font-size:13px" }, `(${range})`) : null));
+  }
+  if (fs.type === "array") {
+    const it = deref(fs.items || {});
+    if (isObject(it)) return objList(path, fs, it);
+    if (it.enum || it.const !== undefined) return fieldShell(path, fs, enumChecks(path, it.enum || [it.const]), { labelFor: false });
+    if (w === "order") return fieldShell(path, fs, orderChips(path), { labelFor: false });
+    return fieldShell(path, fs, chipInput(path, fs, w === "users"));
+  }
+  /* text, secret, path, template */
+  const secret = !!fs.secret;
+  const inp = h("input", { type: secret ? "password" : "text", id, value: val ?? "", autocomplete: "off", spellcheck: "false", autocapitalize: "off",
+    placeholder: secret ? (val ? "" : "Paste the key") : (fs.placeholder || ""), class: (w === "path" || w === "template") ? "mono" : null,
+    oninput: (e) => { setAt(path, e.target.value); if (prev) prev(); } });
+  let control = inp, prev = null;
+  if (secret) {
+    const tog = h("button", { type: "button", class: "btn sm", "aria-controls": id, "aria-pressed": "false" }, "Show");
+    tog.addEventListener("click", () => { const show = inp.type === "password"; inp.type = show ? "text" : "password"; tog.textContent = show ? "Hide" : "Show"; tog.setAttribute("aria-pressed", String(show)); });
+    inp.addEventListener("focus", () => { if (inp.value.startsWith(MASK)) inp.select(); });
+    control = h("div", { class: "inrow" }, inp, tog);
+    const isMasked = typeof val === "string" && val.startsWith(MASK);
+    if (isMasked) fs = { ...fs, description: (fs.description ? fs.description + " " : "") + "A key is saved; it is hidden for safety. Type a new one to replace it." };
+  }
+  if (w === "template") {
+    const out = h("div", { class: "preview" });
+    prev = () => {
+      const t = getAt(draft, path) || "";
+      const sample = { artist: "Queen", title: "Bohemian Rhapsody", album: "A Night at the Opera", album_artist: "Queen", year: "1975", track: "11" };
+      let bad = false;
+      const r = t.replace(/\{(\w*)\}/g, (m, k) => { if (!(k in sample)) { bad = true; return m; } return sample[k]; });
+      const sub = getAt(draft, "library.singles_subdir") || "";
+      out.replaceChildren(bad ? h("span", { style: "color:var(--red)" }, "Unknown field in the pattern. Use only the fields listed below.")
+        : ["Example: ", h("code", {}, [getAt(draft, "library.music_dir"), sub, r].filter(Boolean).join("/").replace(/\/+/g, "/") + ".flac")]);
+    };
+    prev();
+    control = h("div", {}, inp, out);
+  }
+  return fieldShell(path, fs, control);
+}
+
+function userSelect(path, val) {
+  const id = idOf(path);
+  if (!users || !users.length) {
+    return h("input", { type: "text", id, value: val || "", placeholder: "Automatic", autocomplete: "off", spellcheck: "false", oninput: (e) => setAt(path, e.target.value.trim()) });
+  }
+  const names = users.map((u) => u.name);
+  if (val && !names.includes(val)) names.push(val);
+  return h("select", { id, onchange: (e) => setAt(path, e.target.value) },
+    h("option", { value: "", selected: !val }, "Automatic"),
+    names.map((n) => h("option", { value: n, selected: n === val }, n + (users.find((u) => u.name === n && u.admin) ? " (admin)" : ""))));
+}
+
+function chipInput(path, fs, isUsers) {
+  const id = idOf(path);
+  const box = h("div", { class: "chips-box" });
+  const inp = h("input", { type: "text", id, autocomplete: "off", spellcheck: "false", autocapitalize: "off",
+    placeholder: isUsers ? "Type a user name and press Enter" : (fs.placeholder ? `Type, e.g. ${fs.placeholder}, and press Enter` : "Type and press Enter") });
+  const sug = h("div", { class: "suggest" });
+  const list = () => getAt(draft, path) || [];
+  const add = (v) => {
+    v = v.trim(); if (!v) return;
+    const cur = list();
+    if (!cur.some((x) => x.toLowerCase() === v.toLowerCase())) setAt(path, [...cur, v]);
+    draw();
+  };
+  const draw = () => {
+    box.replaceChildren(...list().map((v, i) => h("span", { class: "chip" }, h("span", { title: v }, v),
+      h("button", { type: "button", "aria-label": "Remove " + v, html: ICON.x, onclick: (e) => { e.stopPropagation(); const a = [...list()]; a.splice(i, 1); setAt(path, a); draw(); inp.focus(); } }))), inp);
+    if (isUsers && users && users.length) {
+      const left = users.map((u) => u.name).filter((n) => !list().includes(n));
+      sug.replaceChildren(...(left.length ? ["Add:", ...left.map((n) => h("button", { type: "button", onclick: () => add(n) }, "+ " + n))] : []));
+      sug.hidden = !left.length;
+    } else sug.hidden = true;
+  };
+  inp.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === ",") { e.preventDefault(); add(inp.value); inp.value = ""; }
+    else if (e.key === "Backspace" && !inp.value && list().length) { setAt(path, list().slice(0, -1)); draw(); inp.focus(); }
+  });
+  inp.addEventListener("blur", () => { if (inp.value.trim()) { add(inp.value); inp.value = ""; } });
+  inp.addEventListener("paste", (e) => {
+    const t = (e.clipboardData || window.clipboardData).getData("text");
+    if (/[\n,|]/.test(t)) { e.preventDefault(); t.split(/[\n,|]/).forEach(add); }
+  });
+  box.addEventListener("click", (e) => { if (e.target === box) inp.focus(); });
+  draw();
+  return h("div", {}, box, sug);
+}
+
+function enumChecks(path, values) {
+  const wrap = h("div", { style: "display:flex;gap:18px;flex-wrap:wrap" });
+  for (const v of values) {
+    const id = idOf(path + "." + v);
+    const cb = h("input", { type: "checkbox", class: "box", id, checked: (getAt(draft, path) || []).includes(v),
+      onchange: (e) => { const cur = (getAt(draft, path) || []).filter((x) => x !== v); setAt(path, e.target.checked ? [...cur, v] : cur); } });
+    wrap.append(h("label", { for: id, style: "display:inline-flex;gap:10px;align-items:center;cursor:pointer" }, cb, v === "lrclib" ? "LRCLIB" : v));
+  }
+  return wrap;
+}
+
+function orderChips(path) {
+  const wrap = h("div", { class: "order", role: "list" });
+  const list = () => getAt(draft, path) || [];
+  const move = (i, d) => { const a = [...list()]; [a[i], a[i + d]] = [a[i + d], a[i]]; setAt(path, a); draw(); };
+  const draw = () => {
+    const a = list();
+    const sel = h("select", { class: "addfmt", "aria-label": "Add a format", onchange: (e) => { if (e.target.value) { setAt(path, [...list(), e.target.value]); draw(); } } },
+      h("option", { value: "" }, "Add…"), KNOWN_FORMATS.filter((f) => !a.includes(f)).map((f) => h("option", { value: f }, f.toUpperCase())));
+    wrap.replaceChildren(...a.map((f, i) => h("span", { class: "ochip", role: "listitem" },
+      h("span", { class: "rank", "aria-hidden": "true" }, String(i + 1)), h("span", { class: "nm" }, f),
+      h("button", { type: "button", class: "iconbtn", html: ICON.left, disabled: i === 0, "aria-label": `Prefer ${f} more`, onclick: () => move(i, -1) }),
+      h("button", { type: "button", class: "iconbtn", html: ICON.right, disabled: i === a.length - 1, "aria-label": `Prefer ${f} less`, onclick: () => move(i, 1) }),
+      h("button", { type: "button", class: "iconbtn", html: ICON.x, disabled: a.length === 1, "aria-label": `Remove ${f}`, onclick: () => { const b = [...a]; b.splice(i, 1); setAt(path, b); draw(); } }))), sel);
+  };
+  draw();
+  return wrap;
+}
+
+function objList(path, fs, itemSchema) {
+  const box = h("div", { class: "olist" });
+  const isFamilies = path === "mixes.families";
+  const addLabel = isFamilies ? "Add a genre family" : "Add a mapping";
+  const draw = () => {
+    const arr = getAt(draft, path) || [];
+    box.replaceChildren();
+    if (!arr.length) box.append(h("div", { class: "empty" }, isFamilies ? "No families: Daily Mixes will be empty." : "No mappings. That's fine when both containers mount the music at the same path."));
+    arr.forEach((_, i) => {
+      const ip = path + "." + i;
+      const fields = Object.keys(itemSchema.properties).map((k) => {
+        const f = renderField(ip + "." + k);
+        if (deref(itemSchema.properties[k]).type === "array") f.classList.add("wide");
+        return f;
+      });
+      box.append(h("div", { class: "orow", "data-path": ip }, h("div", { class: "ofields" }, fields),
+        h("div", { class: "oact" },
+          isFamilies ? h("button", { type: "button", class: "iconbtn", html: ICON.up, disabled: i === 0, "aria-label": "Move up", onclick: () => { const a = getAt(draft, path); [a[i - 1], a[i]] = [a[i], a[i - 1]]; onChange(path); draw(); } }) : null,
+          isFamilies ? h("button", { type: "button", class: "iconbtn", html: ICON.down, disabled: i === arr.length - 1, "aria-label": "Move down", onclick: () => { const a = getAt(draft, path); [a[i + 1], a[i]] = [a[i], a[i + 1]]; onChange(path); draw(); } }) : null,
+          h("button", { type: "button", class: "iconbtn", html: ICON.x, "aria-label": "Remove", onclick: () => { getAt(draft, path).splice(i, 1); onChange(path); draw(); } }))));
+    });
+    box.append(h("div", {}, h("button", { type: "button", class: "btn sm", onclick: () => {
+      const blank = {};
+      for (const [k, s] of Object.entries(itemSchema.properties)) { const d = deref(s); blank[k] = d.default !== undefined ? clone(d.default) : d.type === "array" ? [] : ""; }
+      getAt(draft, path).push(blank); onChange(path); draw();
+      const inputs = box.querySelectorAll(".orow:last-of-type input"); if (inputs[0]) inputs[0].focus();
+    } }, "+ " + addLabel)));
+  };
+  draw();
+  const s = fieldSchema(path);
+  return h("div", { class: "field", "data-path": path }, h("div", { class: "lbl" }, s.title || humanize(path.split(".").pop())),
+    s.description ? h("div", { class: "help", style: "margin:-4px 0 10px" }, s.description) : null, box, h("div", { class: "err" }));
+}
+
+/* ================================================================ connection tests */
+function testRow(spec) {
+  const svcs = Array.isArray(spec.test) ? spec.test : [spec.test];
+  const row = h("div", { class: "tests" });
+  for (const svc of svcs) {
+    const res = h("span", { class: "tres", "aria-live": "polite" });
+    const label = spec.label || (svcs.length > 1 ? `Test ${SERVICE_NAME[svc]}` : "Test connection");
+    const b = h("button", { type: "button", class: "btn sm" }, label);
+    b.addEventListener("click", async () => {
+      b.disabled = true; res.className = "tres"; res.replaceChildren(h("span", { class: "spin", "aria-hidden": "true" }), h("span", { class: "msg" }, "Testing…"));
+      let d;
+      try {
+        const r = await api("POST", "/api/settings/test/" + svc, { settings: draft });
+        d = r.data && "ok" in r.data ? describeTest(svc, r.data.ok, r.data.message, draft) : { level: "bad", text: (r.data && r.data.detail) || "No answer (HTTP " + r.status + ")" };
+      } catch (e) { if (e instanceof AuthError) return; d = { level: "bad", text: "Undertow didn't answer: " + e.message }; }
+      b.disabled = false;
+      res.className = "tres " + d.level;
+      res.replaceChildren(h("span", { "aria-hidden": "true" }, d.level === "ok" ? "✓" : d.level === "warn" ? "!" : "✕"), h("span", { class: "msg", title: d.raw || "" }, d.text));
+    });
+    row.append(h("div", { style: "display:flex;gap:12px;align-items:center;flex-wrap:wrap;min-width:0" }, b, res));
+  }
+  return row;
+}
+
+/* ================================================================ cards & sections */
+function renderItem(it) {
+  if (typeof it === "string") return renderField(it);
+  if (it.test) return testRow(it);
+  if (it.custom === "env") return envInfo();
+  const f = renderField(it.path, it);
+  if (it.dep) { const fsd = h("fieldset", { class: "dep", "data-dep": it.dep }, f); return fsd; }
+  return f;
+}
+
+function renderCard(spec) {
+  const head = h("div", { class: "card-h" }, spec.collapsed ? h("span", { html: ICON.chev, style: "display:contents" }) : null,
+    h("div", { class: "t" }, h("h3", { id: spec.id + "-t" }, spec.title), spec.desc ? h("p", {}, spec.desc) : null));
+  let toggleRow = null;
+  if (spec.toggle && spec.collapsed) toggleRow = h("div", { class: "card-b", style: "padding-bottom:0" }, renderField(spec.toggle));
+  else if (spec.toggle) {
+    const cb = h("input", { type: "checkbox", class: "switch big", role: "switch", checked: !!getAt(draft, spec.toggle), "aria-labelledby": spec.id + "-t",
+      onchange: (e) => setAt(spec.toggle, e.target.checked), onclick: (e) => e.stopPropagation() });
+    register(spec.toggle, cb);
+    head.append(h("div", { "data-path": spec.toggle }, cb));
+  }
+  const body = h("fieldset", { class: "card-b", "data-dep": spec.toggle || spec.dep || null });
+  if (spec.custom === "catalog") body.append(catalogEditor());
+  for (const it of spec.fields || []) body.append(renderItem(it));
+  if (spec.more && spec.more.length) {
+    const d = h("details", { class: "more" }, h("summary", {}, h("span", { html: ICON.chev, style: "display:contents" }), "More options",
+      h("span", { class: "cnt" }, `(${spec.more.length})`)), h("div", { class: "more-b" }, spec.more.map(renderItem)));
+    body.append(d);
+  }
+  if (!body.children.length) body.hidden = true;
+  /* a card holding a single list field: the card title already names it */
+  body.querySelectorAll(":scope > .field > .lbl").forEach((l) => { if (l.textContent.trim() === spec.title) l.remove(); });
+  if (spec.collapsed) return h("details", { class: "card", id: spec.id }, h("summary", {}, head), toggleRow, body);
+  return h("section", { class: "card", id: spec.id, "aria-labelledby": spec.id + "-t" }, head, body);
+}
+
+function envInfo() {
+  return h("dl", { class: "ro-list" },
+    h("dt", {}, "Access token"), h("dd", {}, env.token === "NOT SET" ? "Not set" : "Set with UNDERTOW_TOKEN"),
+    h("dt", {}, "Data folder"), h("dd", { class: "mono" }, env.data_dir || ""),
+    h("dt", {}, "Port"), h("dd", { class: "mono" }, String(env.port || "")),
+    h("dt", {}, "Config file"), h("dd", { class: "mono" }, (env.data_dir || "") + "/config.json"));
+}
+
+function placedPaths() {
+  const out = new Set();
+  const take = (it) => { if (typeof it === "string") out.add(it); else if (it && it.path) out.add(it.path); };
+  for (const s of SECTIONS) for (const c of s.cards || []) {
+    if (c.toggle) out.add(c.toggle);
+    (c.fields || []).forEach(take); (c.more || []).forEach(take);
+    if (c.custom === "catalog") out.add("playlists.catalog");
+  }
+  return out;
+}
+
+function renderSection(sec) {
+  const wrap = h("div", { "data-section": sec.id });
+  wrap.append(h("h1", { class: "page-h" }, sec.title));
+  if (sec.intro) wrap.append(h("p", { class: "page-intro" }, sec.intro));
+  if (sec.notice) wrap.append(h("p", { class: "notice" }, sec.notice));
+  for (const c of sec.cards) wrap.append(renderCard(c));
+  if (sec.id === "advanced") {
+    const placed = placedPaths();
+    const rest = leafPaths().filter((p) => !placed.has(p));
+    if (rest.length) wrap.append(renderCard({ id: "card-other", title: "Other settings", desc: "Settings that don't have a home on the other pages yet.", collapsed: true, fields: rest }));
+  }
+  return wrap;
+}
+
+/* ================================================================ overview */
+function featureStatus(f) {
+  const on = f.toggle ? !!getAt(draft, f.toggle) : true;
+  const savedOn = f.toggle ? !!getAt(saved, f.toggle) : true;
+  if (!on) return { level: "off", text: savedOn ? "Turned off — save to apply" : "Off" };
+  for (const [p, what] of f.need || []) if (!getAt(draft, p)) return { level: "warn", text: `Not set up yet — add ${what}` };
+  for (const [p, text] of f.optional || []) if (!getAt(draft, p)) return { level: "off", text };
+  if (!savedOn) return { level: "warn", text: "Turned on — save to apply" };
+  const svc = f.test && (!f.testIf || getAt(saved, f.testIf)) ? f.test : null;
+  if (svc) {
+    const t = overviewTests[svc];
+    if (!t || t.state === "run") return { level: "run", text: "Checking…" };
+    return describeTest(svc, t.ok, t.message, saved);
+  }
+  const st = statusData || {};
+  if (f.id === "mixes") {
+    const mb = st.mixes_last_build;
+    if (!mb) return { level: "ok", text: `On — first build tonight at ${hh(getAt(draft, "mixes.rebuild_hour"))}` };
+    return { level: mb.ok === false ? "bad" : "ok", text: mb.ok === false ? `Last build failed ${when(mb.at)}` : `Last built ${when(mb.at)}` };
+  }
+  if (f.id === "follow") {
+    const fs = st.follows_last_sync;
+    return { level: "ok", text: `${plural(st.follows || 0, "followed playlist")}` + (fs ? ` — refreshed ${when(fs.finished)}` + (fs.new_tracks ? `, ${plural(fs.new_tracks, "new track")}` : "") : "") };
+  }
+  if (f.id === "waves") return { level: "ok", text: "On — drawn the first time a track is played" };
+  return { level: "ok", text: "On" };
+}
+function extraLine(f) {
+  const st = statusData || {};
+  if (f.id === "lyrics" && getAt(draft, "lyrics.enabled")) {
+    if (st.lyrics_backfill_running) return "Nightly backfill is running now";
+    if (getAt(draft, "lyrics.backfill_enabled")) {
+      const lb = st.lyrics_last_backfill;
+      return lb ? `Nightly backfill: ${plural(lb.written || 0, "song")} filled in ${when(lb.finished)}` : `Nightly backfill at ${hh(getAt(draft, "lyrics.backfill_hour"))}`;
+    }
+    return "Nightly backfill is off";
+  }
+  if (f.id === "charts") {
+    const g = getAt(draft, "playlists.catalog") || [];
+    const n = g.reduce((a, x) => a + x.playlists.length, 0);
+    const src = ["spotify", "deezer", "lastfm"].filter((p) => getAt(draft, "playlists.providers." + p)).map((p) => ({ spotify: "Spotify", deezer: "Deezer", lastfm: "Last.fm" })[p]);
+    return `${src.join(", ") || "No sources on"} — ${plural(g.length, "group")}, ${plural(n, "playlist")}`;
+  }
+  if (f.id === "mixes" && getAt(draft, "mixes.enabled")) {
+    const u = getAt(draft, "mixes.users") || [];
+    return u.length ? "For " + u.join(", ") : "For the default user";
+  }
+  return null;
+}
+const hh = (n) => String(n ?? 0).padStart(2, "0") + ":00";
+function when(ts) {
+  if (!ts) return "never";
+  const d = new Date(ts * 1000), now = new Date();
+  const t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 86400000);
+  if (days === 0) return "today at " + t;
+  if (days === 1) return "yesterday at " + t;
+  return d.toLocaleDateString([], { day: "numeric", month: "short" }) + " at " + t;
+}
+
+function renderOverview() {
+  const wrap = h("div", { "data-section": "overview" });
+  wrap.append(h("h1", { class: "page-h" }, "Overview"));
+  wrap.append(h("p", { class: "page-intro" }, "What Undertow does for the Drift app, and whether each part is working. Turn features on or off here, or open one to set it up."));
+  wrap.append(h("div", { class: "facts", id: "facts" }));
+  const grid = h("div", { class: "tiles" });
+  for (const f of FEATURES) {
+    const tile = h("div", { class: "tile", "data-feature": f.id });
+    const head = h("div", { class: "tile-h" }, h("div", { class: "t" }, h("h3", { id: "ft-" + f.id }, f.name), h("div", { class: "what" }, f.what)));
+    if (f.toggle) {
+      const cb = h("input", { type: "checkbox", class: "switch big", role: "switch", checked: !!getAt(draft, f.toggle), "aria-labelledby": "ft-" + f.id,
+        onchange: (e) => setAt(f.toggle, e.target.checked) });
+      register(f.toggle, cb); head.append(cb);
+    }
+    tile.append(head, h("div", { class: "tstat" }), h("div", { class: "tact" }));
+    grid.append(tile);
+  }
+  wrap.append(grid);
+  return wrap;
+}
+
+function refreshTiles() {
+  const facts = document.getElementById("facts");
+  if (facts && statusData) {
+    const st = statusData;
+    facts.replaceChildren(
+      h("span", {}, "Version ", h("b", {}, st.version || "?")),
+      h("span", {}, "Downloads running ", h("b", {}, String(st.active_jobs ?? 0))),
+      h("span", {}, "yt-dlp ", h("b", {}, st.yt_dlp || "not installed")));
+  }
+  for (const f of FEATURES) {
+    const tile = document.querySelector(`.tile[data-feature="${f.id}"]`);
+    if (!tile) continue;
+    const s = featureStatus(f);
+    tile.className = "tile s-" + s.level;
+    const extra = extraLine(f);
+    tile.querySelector(".tstat").replaceChildren(
+      s.level === "run" ? h("span", { class: "spin", "aria-hidden": "true" }) : h("span", { class: "dot " + s.level, "aria-hidden": "true" }),
+      h("span", { class: "txt", title: s.raw || "" }, h("span", { class: "sr" }, { ok: "Working: ", warn: "Needs attention: ", bad: "Problem: ", off: "", run: "" }[s.level]), s.text,
+        extra ? h("span", { class: "sub2" }, extra) : null));
+    const needsSetup = s.level === "warn" && /Not set up/.test(s.text);
+    const act = tile.querySelector(".tact");
+    act.replaceChildren(h("button", { type: "button", class: "btn sm" + (needsSetup ? " primary" : ""), onclick: () => go(f.section, f.card) }, needsSetup ? "Set up" : "Configure"));
+  }
+  updateNavDots();
+}
+
+function updateNavDots() {
+  const rank = { bad: 3, warn: 2 };
+  for (const sec of SECTIONS) {
+    const a = document.querySelector(`nav.side a[data-sec="${sec.id}"]`);
+    if (!a) continue;
+    a.querySelectorAll(".n-dot,.n-err").forEach((x) => x.remove());
+    const errs = Object.keys(errorsByPath).filter((p) => sectionOf(p) === sec.id).length;
+    if (errs) { a.append(h("span", { class: "n-err", "aria-label": plural(errs, "error") }, String(errs))); continue; }
+    let worst = null;
+    for (const f of FEATURES.filter((x) => x.section === sec.id)) {
+      const s = featureStatus(f);
+      if (rank[s.level] && (!worst || rank[s.level] > rank[worst])) worst = s.level;
+    }
+    if (worst) a.append(h("span", { class: "dot n-dot " + worst, style: "margin-top:0", title: worst === "bad" ? "Something isn't working" : "Needs attention" }));
+  }
+}
+
+async function runOverviewTests() {
+  const todo = new Set();
+  for (const f of FEATURES) {
+    if (!f.test) continue;
+    if (f.toggle && !getAt(saved, f.toggle)) continue;
+    if (f.testIf && !getAt(saved, f.testIf)) continue;
+    if ((f.need || []).some(([p]) => !getAt(saved, p))) continue;
+    if ((f.optional || []).some(([p]) => !getAt(saved, p))) continue;
+    todo.add(f.test);
+  }
+  for (const svc of todo) overviewTests[svc] = { state: "run" };
+  refreshTiles();
+  await Promise.all([...todo].map(async (svc) => {
+    try {
+      const { data, status } = await api("POST", "/api/settings/test/" + svc);
+      overviewTests[svc] = data && "ok" in data ? { state: "done", ok: data.ok, message: data.message } : { state: "done", ok: false, message: (data && data.detail) || "HTTP " + status };
+    } catch (e) { if (e instanceof AuthError) return; overviewTests[svc] = { state: "done", ok: false, message: e.message }; }
+    refreshTiles();
+  }));
+}
+
+async function loadStatus() {
+  try {
+    const { status, data } = await api("GET", "/api/status");
+    if (status !== 200) return;
+    statusData = data;
+    const v = document.getElementById("ver"); if (v) v.textContent = "v" + data.version;
+    refreshTiles();
+  } catch {}
+}
+
+/* ================================================================ catalog editor */
+function refLink(ref) {
+  const [p, ...rest] = ref.split(":"); const id = rest.join(":");
+  if (p === "spotify") return "https://open.spotify.com/playlist/" + id;
+  if (p === "deezer") return "https://www.deezer.com/playlist/" + id;
+  return null;
+}
+function refProvider(ref) { return { spotify: "Spotify", deezer: "Deezer", lastfm: "Last.fm" }[ref.split(":")[0]] || "Playlist"; }
+function parseRefLocal(s) {
+  s = (s || "").trim(); let m;
+  if ((m = s.match(/(?:open\.spotify\.com\/(?:intl-[a-z]{2}\/)?(?:embed\/)?playlist\/|spotify:playlist:)([A-Za-z0-9]{22})/))) return "spotify:" + m[1];
+  if ((m = s.match(/deezer\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?playlist\/(\d+)/))) return "deezer:" + m[1];
+  if (/^spotify:[A-Za-z0-9]{22}$/.test(s) || /^deezer:\d{1,20}$/.test(s)) return s;
+  if ((m = s.match(/^lastfm:geo:([A-Za-z]{2})$/))) return "lastfm:geo:" + m[1].toUpperCase();
+  if (/^[A-Za-z0-9]{22}$/.test(s)) return "spotify:" + s;
+  if (/^\d{1,20}$/.test(s)) return "deezer:" + s;
+  return null;
+}
+
+let plQueue = [], plRunning = 0;
+function wantInfo(ref) {
+  if (plInfo[ref]) return;
+  plInfo[ref] = { loading: true };
+  plQueue.push(ref); pumpInfo();
+}
+function pumpInfo() {
+  while (plRunning < 4 && plQueue.length) {
+    const ref = plQueue.shift(); plRunning++;
+    api("GET", "/api/settings/playlist?ref=" + encodeURIComponent(ref))
+      .then(({ status, data }) => { plInfo[ref] = status === 200 && data ? data : { error: (data && data.detail) || "HTTP " + status }; })
+      .catch(() => { plInfo[ref] = { error: "not reachable" }; })
+      .finally(() => { plRunning--; updatePlRows(ref); pumpInfo(); });
+  }
+}
+function updatePlRows(ref) {
+  document.querySelectorAll(`.pl[data-ref="${CSS.escape(ref)}"]`).forEach((row) => row.replaceWith(plRow(ref, row._remove)));
+}
+function plRow(ref, onRemove) {
+  const info = plInfo[ref] || {};
+  const prov = refProvider(ref);
+  const name = info.name || (ref.startsWith("lastfm:geo:") ? "Last.fm chart, " + countryName(ref.slice(11)) : null);
+  const cover = info.cover ? h("img", { class: "cov", src: info.cover, alt: "", loading: "lazy", referrerpolicy: "no-referrer" })
+    : h("span", { class: "cov", "aria-hidden": "true" }, prov.slice(0, 2).toUpperCase());
+  const meta = info.loading ? `${prov} · loading…` : info.error ? `${prov} · couldn't load (${info.error})` : `${prov}` + (info.count != null ? ` · ${plural(info.count, "track")}` : "");
+  const link = refLink(ref);
+  const row = h("div", { class: "pl", "data-ref": ref },
+    cover, h("div", { class: "pt" }, h("div", { class: "pn", title: name || ref }, name || ref), h("div", { class: "pm" + (info.error ? " bad" : "") }, meta)),
+    link ? h("a", { class: "iconbtn", href: link, target: "_blank", rel: "noopener noreferrer", html: ICON.ext, "aria-label": `Open ${name || ref} on ${prov}`, title: `Open on ${prov}` }) : null,
+    h("button", { type: "button", class: "iconbtn", html: ICON.x, "aria-label": `Remove ${name || ref}`, title: "Remove", onclick: onRemove }));
+  row._remove = onRemove;
+  return row;
+}
+
+function catalogEditor() {
+  const path = "playlists.catalog";
+  const box = h("div", { class: "custom", "data-path": path });
+  const err = h("div", { class: "err" });
+  const groups = () => getAt(draft, path);
+  const slug = (t) => {
+    let base = t.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 36) || "group";
+    let k = base, n = 2; const used = new Set(groups().map((g) => g.key).concat(["charts"]));
+    while (used.has(k)) k = `${base}-${n++}`;
+    return k;
+  };
+  const draw = () => {
+    const gs = groups();
+    box.replaceChildren(h("div", { class: "auto-group" }, h("span", { class: "cov", style: "width:42px;height:42px;border-radius:8px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:700;font-size:12px;flex:none" }, "Auto"),
+      h("div", {}, h("b", {}, "Charts"), "Built automatically from your phone's country, or the country chosen under Charts above. Always shown first.")));
+    gs.forEach((g, gi) => {
+      const gp = `${path}.${gi}`;
+      const list = h("div", { class: "grp-list", "data-path": gp + ".playlists" });
+      const drawList = () => {
+        list.replaceChildren();
+        if (!g.playlists.length) list.append(h("div", { class: "empty", style: "padding:12px 14px" }, g.key === "added" ? "Nothing added yet." : "No playlists yet. Paste a link below."));
+        g.playlists.forEach((ref, i) => {
+          wantInfo(ref);
+          list.append(plRow(ref, () => { g.playlists.splice(i, 1); onChange(gp + ".playlists"); drawList(); }));
+        });
+        list.append(h("div", { class: "err" }));
+      };
+      drawList();
+      const addInp = h("input", { type: "url", placeholder: "Paste a Spotify or Deezer playlist link", "aria-label": `Add a playlist to ${g.title || "this group"}`, autocomplete: "off" });
+      const addErr = h("div", { class: "err adderr", "aria-live": "polite" });
+      const addBtn = h("button", { type: "button", class: "btn sm" }, "Add");
+      const doAdd = async () => {
+        const v = addInp.value.trim(); addErr.textContent = "";
+        if (!v) { addInp.focus(); return; }
+        addBtn.disabled = true; addBtn.textContent = "Adding…";
+        let ref = null, info = null;
+        try {
+          const { status, data } = await api("GET", "/api/settings/playlist?ref=" + encodeURIComponent(v));
+          if (status === 400) { addErr.textContent = "That doesn't look like a Spotify or Deezer playlist link."; }
+          else if (status === 200 && data) { ref = data.id; info = data; }
+          else ref = parseRefLocal(v);
+        } catch (e) { if (e instanceof AuthError) return; ref = parseRefLocal(v); if (!ref) addErr.textContent = "That doesn't look like a Spotify or Deezer playlist link."; }
+        addBtn.disabled = false; addBtn.textContent = "Add";
+        if (!ref) return;
+        if (g.playlists.includes(ref)) { addErr.textContent = "Already in this group."; return; }
+        if (info) plInfo[ref] = info;
+        g.playlists.push(ref); onChange(gp + ".playlists"); addInp.value = ""; drawList();
+      };
+      addBtn.addEventListener("click", doAdd);
+      addInp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); doAdd(); } });
+      const title = h("input", { type: "text", class: "gtitle", value: g.title, "aria-label": "Group title", placeholder: "Group title",
+        oninput: (e) => { g.title = e.target.value; onChange(gp + ".title"); } });
+      const grp = h("div", { class: "grp", "data-path": gp },
+        h("div", { class: "grp-h", "data-path": gp + ".title" }, title, h("span", { class: "gkey", title: "Internal id of this group" }, g.key),
+          h("button", { type: "button", class: "iconbtn", html: ICON.up, disabled: gi === 0, "aria-label": `Move ${g.title} up`, onclick: () => { [gs[gi - 1], gs[gi]] = [gs[gi], gs[gi - 1]]; onChange(path); draw(); } }),
+          h("button", { type: "button", class: "iconbtn", html: ICON.down, disabled: gi === gs.length - 1, "aria-label": `Move ${g.title} down`, onclick: () => { [gs[gi + 1], gs[gi]] = [gs[gi], gs[gi + 1]]; onChange(path); draw(); } }),
+          g.key === "added" ? null : h("button", { type: "button", class: "iconbtn", html: ICON.x, "aria-label": `Remove the group ${g.title}`, title: "Remove group", onclick: () => { gs.splice(gi, 1); onChange(path); draw(); } })),
+        h("div", { class: "err gerr", "data-path": gp + ".key" }),
+        g.key === "added" ? h("div", { class: "note" }, "Playlists you add from the app land here.") : null,
+        list, h("div", { class: "add" }, addInp, addBtn), addErr);
+      box.append(grp);
+    });
+    const nt = h("input", { type: "text", placeholder: "New group title, e.g. Workout", "aria-label": "New group title", style: "max-width:320px" });
+    const nb = h("button", { type: "button", class: "btn sm" }, "+ Add group");
+    const addGroup = () => { const t = nt.value.trim(); if (!t) { nt.focus(); return; } gs.push({ key: slug(t), title: t, playlists: [] }); onChange(path); draw(); };
+    nb.addEventListener("click", addGroup);
+    nt.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addGroup(); } });
+    box.append(h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, nt, nb), err);
+  };
+  draw();
+  return box;
+}
+
+/* ================================================================ dependencies, dirty state, errors */
+function applyDeps() {
+  document.querySelectorAll("fieldset[data-dep]").forEach((fs) => { fs.disabled = !getAt(draft, fs.dataset.dep); });
+}
+
+function updateDirty() {
+  const n = changedPaths().length;
+  document.getElementById("savebar").hidden = n === 0;
+  document.getElementById("dirty-text").textContent = n === 0 ? "" : plural(n, "unsaved change");
+}
+
+function sectionOf(loc) {
+  let parts = loc.split(".");
+  while (parts.length) {
+    const el = document.querySelector(`[data-path="${CSS.escape(parts.join("."))}"]`);
+    if (el) { const s = el.closest("[data-section]"); return s ? s.dataset.section : null; }
+    parts.pop();
+  }
+  return "advanced";
+}
+
+const FRIENDLY_ERR = [
+  [/greater than or equal to (\S+)/, (m) => `Use ${m[1]} or more.`],
+  [/less than or equal to (\S+)/, (m) => `Use ${m[1]} or less.`],
+  [/valid integer|valid number|Input should be a valid/, () => "Enter a number."],
+  [/String should match pattern/, () => "Use only lowercase letters, digits, - or _."],
+  [/at least 1 character/, () => "This can't be empty."],
+  [/Field required/, () => "This is required."],
+];
+function friendlyMsg(msg) {
+  msg = String(msg || "").replace(/^Value error, /, "");
+  for (const [re, f] of FRIENDLY_ERR) { const m = msg.match(re); if (m) return f(m); }
+  return msg.charAt(0).toUpperCase() + msg.slice(1).replace(/`/g, "");
+}
+
+function clearErrors() {
+  errorsByPath = {};
+  document.querySelectorAll(".bad[data-path]").forEach((f) => f.classList.remove("bad"));
+  document.querySelectorAll("[data-path] > .err, [data-path] .err").forEach((e) => { e.textContent = ""; });
+}
+function showErrors(errors) {
+  clearErrors();
+  let first = null;
+  for (const e of errors) {
+    let parts = String(e.loc).split(".");
+    let node = null;
+    while (parts.length && !(node = document.querySelector(`[data-path="${CSS.escape(parts.join("."))}"]`))) parts.pop();
+    if (!node) { toast(`${e.loc}: ${e.msg}`, "bad", 6000); continue; }
+    const key = parts.join(".");
+    errorsByPath[key] = true;
+    node.classList.add("bad");
+    let box = node.classList.contains("err") ? node : [...node.querySelectorAll(".err")].pop();
+    if (!box) { box = h("div", { class: "err" }); node.append(box); }
+    box.textContent = (box.textContent ? box.textContent + " " : "") + friendlyMsg(e.msg);
+    for (let d = node.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
+    if (!first) first = node;
+  }
+  updateNavDots();
+  if (first) {
+    const sec = first.closest("[data-section]");
+    if (sec) show(sec.dataset.section, false);
+    setTimeout(() => { first.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+      const f = first.querySelector("input,select"); if (f) f.focus({ preventScroll: true }); }, 30);
+  }
+}
+
+/* ================================================================ app shell & routing */
+function buildApp() {
+  bound.clear();
+  const nav = h("nav", { class: "side", "aria-label": "Settings sections" });
+  SECTIONS.forEach((s, i) => {
+    if (s.id === "advanced") nav.append(h("div", { class: "sep", role: "presentation" }));
+    nav.append(h("a", { href: "#" + s.id, "data-sec": s.id }, s.title));
+  });
+  const main = h("main", { id: "main", tabindex: "-1" });
+  for (const s of SECTIONS) {
+    const node = s.id === "overview" ? renderOverview() : renderSection(s);
+    node.hidden = true; main.append(node);
+  }
+  const app = document.getElementById("app");
+  app.replaceChildren(
+    h("header", { class: "top" }, h("div", { class: "top-in" },
+      h("div", { class: "brand" }, h("span", { html: ICON.logo, style: "display:contents" }), "Undertow", h("span", { class: "ver", id: "ver" }, statusData ? "v" + statusData.version : "")),
+      h("div", { class: "spacer" }),
+      h("button", { type: "button", class: "linkbtn", onclick: logout }, "Sign out"))),
+    h("div", { class: "shell" }, nav, main));
+  applyDeps(); updateDirty(); refreshTiles();
+}
+
+function show(id, focus = true) {
+  if (!SECTIONS.some((s) => s.id === id)) id = "overview";
+  current = id;
+  document.querySelectorAll("main > [data-section]").forEach((n) => { n.hidden = n.dataset.section !== id; });
+  document.querySelectorAll("nav.side a").forEach((a) => { if (a.dataset.sec === id) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  const a = document.querySelector(`nav.side a[data-sec="${id}"]`);
+  if (a && a.scrollIntoView && window.innerWidth <= 900) a.scrollIntoView({ block: "nearest", inline: "center" });
+  if (id === "overview") refreshTiles();
+  if (focus) { window.scrollTo(0, 0); }
+}
+function go(section, cardId) {
+  if (location.hash !== "#" + section) history.pushState(null, "", "#" + section);
+  show(section);
+  if (cardId) {
+    const c = document.getElementById(cardId);
+    if (c) {
+      if (c.tagName === "DETAILS") c.open = true;
+      setTimeout(() => {
+        const y = c.getBoundingClientRect().top + window.scrollY - (window.innerWidth <= 900 ? 120 : 80);
+        window.scrollTo({ top: Math.max(0, y), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        const f = c.querySelector("fieldset:not(:disabled) input:not([type=checkbox]), fieldset:not(:disabled) select, .switch");
+        if (f) f.focus({ preventScroll: true });
+      }, 20);
+    }
+  }
+}
+window.addEventListener("hashchange", () => show(location.hash.slice(1) || "overview"));
+
+/* ================================================================ login */
+function showLogin(err, noToken) {
+  document.getElementById("savebar").hidden = true;
+  const inp = h("input", { type: "password", id: "token", autocomplete: "current-password", spellcheck: "false", autocapitalize: "off", required: true, "aria-describedby": "tok-h tok-e" });
+  const tog = h("button", { type: "button", class: "btn sm", "aria-controls": "token", "aria-pressed": "false" }, "Show");
+  tog.addEventListener("click", () => { const s = inp.type === "password"; inp.type = s ? "text" : "password"; tog.textContent = s ? "Hide" : "Show"; tog.setAttribute("aria-pressed", String(s)); });
+  const remember = h("input", { type: "checkbox", class: "box", id: "remember", checked: true });
+  const form = h("form", { novalidate: true },
+    h("div", { class: "brand" }, h("span", { html: ICON.logo, style: "display:contents" }), "Undertow"),
+    h("h1", {}, "Sign in to settings"),
+    noToken
+      ? h("p", { class: "lead" }, "This server has no access token yet, so settings are locked. Add ", h("code", {}, "UNDERTOW_TOKEN"), " (any long random text) to the environment in your docker compose file, restart the container, then reload this page.")
+      : h("p", { class: "lead" }, "Enter the access token of this Undertow server."),
+    noToken ? null : [
+      h("label", { class: "lbl", for: "token" }, "Access token"),
+      h("div", { class: "inrow" }, inp, tog),
+      h("div", { class: "help", id: "tok-h" }, "It's the ", h("code", {}, "UNDERTOW_TOKEN"), " (or ", h("code", {}, "DRIFT_TOKEN"), ") value you set in docker compose — the same token you entered in the Drift app."),
+      h("div", { class: "err", id: "tok-e", role: "alert" }, err || ""),
+      h("label", { class: "remember", for: "remember" }, remember, "Remember me on this device"),
+      h("button", { type: "submit", class: "btn primary" }, "Sign in")]);
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const t = inp.value.trim();
+    if (!t) { document.getElementById("tok-e").textContent = "Enter the token."; inp.focus(); return; }
+    setToken(t, remember.checked); load();
+  });
+  document.getElementById("app").replaceChildren(h("div", { class: "login" }, form));
+  if (!noToken) inp.focus();
+}
+function logout() {
+  if (draft && changedPaths().length && !confirm("You have unsaved changes. Sign out anyway?")) return;
+  setToken(""); draft = saved = null; showLogin();
+}
+
+/* ================================================================ load & save */
+async function loadUsers() {
+  try {
+    const { status, data } = await api("GET", "/api/settings/users");
+    if (status === 200 && data) { users = data.users || []; usersErr = data.ok ? "" : data.message || ""; }
+  } catch {}
+}
+
+async function load() {
+  if (!getToken()) return showLogin();
+  let r;
+  try { r = await api("GET", "/api/settings"); } catch { return; }
+  if (r.status !== 200) return showLogin((r.data && r.data.detail) || "Error " + r.status);
+  schema = r.data.schema; saved = r.data.settings; draft = clone(saved); env = r.data.env || {};
+  await loadUsers();
+  buildApp();
+  show(location.hash.slice(1) || "overview", false);
+  loadStatus(); runOverviewTests();
+}
+
+function rebuildKeepingView() {
+  const y = window.scrollY;
+  const open = [...document.querySelectorAll("details[open]")].map((d) => d.id || (d.closest("[id]") || {}).id).filter(Boolean);
+  buildApp(); show(current, false);
+  open.forEach((id) => { const d = document.getElementById(id); if (d && d.tagName === "DETAILS") d.open = true; const m = d && d.querySelector("details.more"); if (m && d.tagName !== "DETAILS") m.open = true; });
+  window.scrollTo(0, y);
+}
+
+document.getElementById("save").addEventListener("click", async () => {
+  const b = document.getElementById("save");
+  const changed = changedPaths();
+  const restart = changed.filter((p) => fieldSchema(p).restart).map((p) => fieldSchema(p).title || p);
+  b.disabled = true; b.textContent = "Saving…";
+  let r;
+  try { r = await api("PUT", "/api/settings", { settings: draft }); }
+  catch (e) { b.disabled = false; b.textContent = "Save changes"; if (!(e instanceof AuthError)) toast("Couldn't reach Undertow. Your changes are still here; try again.", "bad", 6000); return; }
+  b.disabled = false; b.textContent = "Save changes";
+  const { status, data } = r;
+  if (status === 200) {
+    const prevSaved = saved;
+    saved = data.settings; draft = clone(saved); clearErrors();
+    rebuildKeepingView();
+    toast(restart.length ? `Saved. Restart the container to apply: ${restart.join(", ")}.` : "Saved. Changes are live now.", "ok", restart.length ? 7000 : 3200);
+    loadStatus();
+    if (!same(prevSaved, saved)) runOverviewTests();
+  } else if (status === 422) {
+    const n = (data.errors || []).length;
+    showErrors(data.errors || []);
+    toast(`Not saved: ${plural(n, "setting needs", "settings need")} fixing.`, "bad", 5000);
+  } else toast("Not saved: " + ((data && data.detail) || "HTTP " + status), "bad", 6000);
+});
+document.getElementById("discard").addEventListener("click", () => {
+  draft = clone(saved); clearErrors(); rebuildKeepingView(); toast("Changes discarded.");
+});
+window.addEventListener("beforeunload", (e) => { if (draft && saved && changedPaths().length) { e.preventDefault(); e.returnValue = ""; } });
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && draft && changedPaths().length) { e.preventDefault(); document.getElementById("save").click(); }
+});
+setInterval(() => { if (draft && !document.hidden) loadStatus(); }, 30000);
+load();
+</script>
+</body>
+</html>
