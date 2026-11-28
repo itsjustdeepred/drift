@@ -1010,6 +1010,11 @@ public class MainActivity extends BaseActivity {
         new Thread(() -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
                 ShortcutManager shortcutManager = getSystemService(ShortcutManager.class);
+                // Drift Lite has no server to sign in to: no "Login" shortcut (and drop the one older versions added)
+                if (com.eddyizm.tempus.BuildConfig.LITE) {
+                    if (shortcutManager != null) shortcutManager.removeAllDynamicShortcuts();
+                    return;
+                }
 
                 Intent intent = new Intent(this, LoginActivity.class);
                 intent.setAction(Intent.ACTION_VIEW);
