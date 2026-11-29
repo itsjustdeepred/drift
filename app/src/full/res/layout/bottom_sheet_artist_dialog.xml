@@ -69,7 +69,7 @@
         <TextView
             android:drawableStart="@drawable/ic_instantmix_on"
             android:drawablePadding="20dp"
-            android:drawableTint="#FFFFFFFF"
+            android:drawableTint="?attr/colorOnSurfaceVariant"
             android:gravity="center_vertical"
             android:id="@+id/play_radio_text_view"
             style="@style/LabelMedium"
@@ -86,7 +86,7 @@
         <TextView
             android:drawableStart="@drawable/ic_shuffle"
             android:drawablePadding="20dp"
-            android:drawableTint="#FFFFFFFF"
+            android:drawableTint="?attr/colorOnSurfaceVariant"
             android:gravity="center_vertical"
             android:id="@+id/play_random_text_view"
             style="@style/LabelMedium"
@@ -103,7 +103,7 @@
         <TextView
             android:drawableStart="@drawable/ic_skip_next"
             android:drawablePadding="20dp"
-            android:drawableTint="#FFFFFFFF"
+            android:drawableTint="?attr/colorOnSurfaceVariant"
             android:gravity="center_vertical"
             android:id="@+id/play_next_text_view"
             style="@style/LabelMedium"
@@ -120,7 +120,7 @@
         <TextView
             android:drawableStart="@drawable/ic_queue"
             android:drawablePadding="20dp"
-            android:drawableTint="#FFFFFFFF"
+            android:drawableTint="?attr/colorOnSurfaceVariant"
             android:gravity="center_vertical"
             android:id="@+id/add_to_queue_text_view"
             style="@style/LabelMedium"
@@ -137,7 +137,7 @@
         <TextView
             android:drawableStart="@drawable/ic_playlist_add"
             android:drawablePadding="20dp"
-            android:drawableTint="#FFFFFFFF"
+            android:drawableTint="?attr/colorOnSurfaceVariant"
             android:gravity="center_vertical"
             android:id="@+id/add_to_playlist_text_view"
             style="@style/LabelMedium"

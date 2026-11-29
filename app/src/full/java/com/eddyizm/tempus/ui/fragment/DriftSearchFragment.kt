@@ -39,6 +39,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.focus.onFocusChanged
+import com.eddyizm.tempus.helper.SearchSuggest
+import com.eddyizm.tempus.ui.components.SearchSuggestionRow
+import kotlinx.coroutines.async
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -262,6 +266,17 @@ private fun libSearch(q: String): LibResult {
     return LibResult(s?.artists.orEmpty(), s?.albums.orEmpty(), s?.songs.orEmpty())
 }
 
+/** Names on the server that start like what was typed: artists, then songs, then albums. */
+private fun serverSuggestions(q: String): List<SearchSuggest.S> {
+    val r = App.getSubsonicClientInstance(false).searchingClient.search3(q, 6, 0, 4, 0, 3, 0).execute()
+    val s = r.body()?.subsonicResponse?.searchResult3 ?: return emptyList()
+    return s.artists.orEmpty().mapNotNull { a -> a.name?.let { SearchSuggest.S(it, null, SearchSuggest.What.ARTIST, SearchSuggest.Kind.LOCAL) } }.take(2) +
+        // songs whose title starts like the query before the ones found by artist name
+        s.songs.orEmpty().sortedBy { if (SearchSuggest.matches(q, it.title.orEmpty())) 0 else 1 }
+            .mapNotNull { x -> x.title?.let { SearchSuggest.S(it, x.artist, SearchSuggest.What.SONG, SearchSuggest.Kind.LOCAL) } }.take(3) +
+        s.albums.orEmpty().mapNotNull { x -> x.name?.let { SearchSuggest.S(it, x.artist, SearchSuggest.What.ALBUM, SearchSuggest.Kind.LOCAL) } }.take(2)
+}
+
 private fun libGenres(): List<Genre> {
     val r = App.getSubsonicClientInstance(false).browsingClient.genres.execute()
     return r.body()?.subsonicResponse?.genres?.genres.orEmpty().sortedByDescending { it.songCount }
@@ -297,6 +312,23 @@ private fun SearchScreen(actions: SearchActions) {
     val ctx = LocalContext.current
     var recognizeRequests by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { if (actions.takeAutoRecognize()) recognizeRequests++ }
+    // Drift: suggestions while typing, server first, then the online catalog for what isn't there
+    var focused by remember { mutableStateOf(false) }
+    var suggestions by remember { mutableStateOf<List<SearchSuggest.S>>(emptyList()) }
+    var historyTick by remember { mutableStateOf(0) }
+    LaunchedEffect(query, historyTick) {
+        val q = query.trim()
+        if (q.isEmpty()) { suggestions = SearchSuggest.recentFor("", 8); return@LaunchedEffect }
+        val recent = SearchSuggest.recentFor(q)
+        suggestions = recent + suggestions.filter { it.kind != SearchSuggest.Kind.RECENT && SearchSuggest.matches(q, it.query) }
+        delay(150)
+        var local = emptyList<SearchSuggest.S>()
+        val online = async(Dispatchers.IO) { SearchSuggest.online(q) }
+        local = runCatching { withContext(Dispatchers.IO) { serverSuggestions(q) } }.getOrDefault(emptyList())
+        suggestions = SearchSuggest.merge(recent, local, emptyList(), typed = q)
+        suggestions = SearchSuggest.merge(recent, local, online.await(), typed = q)
+    }
+    fun used(q: String = query) { SearchSuggest.remember(q) }
 
     LaunchedEffect(Unit) {
         genres = runCatching { withContext(Dispatchers.IO) { libGenres() } }.getOrDefault(emptyList())
@@ -359,9 +391,19 @@ private fun SearchScreen(actions: SearchActions) {
                 Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp)) {
                     Text(stringResource(R.string.lite_search), color = SHi, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier.padding(top = 16.dp, bottom = 14.dp))
-                    SearchField(query, onChange = { query = it }, onClear = { query = ""; focus.clearFocus() },
-                        onMic = { focus.clearFocus(); recognizeRequests++ })
+                    SearchField(query, onChange = { query = it }, onClear = { query = "" },
+                        onMic = { focus.clearFocus(); recognizeRequests++ },
+                        onFocus = { focused = it }, onSearch = { used(); focus.clearFocus() })
                 }
+            }
+            if (focused && suggestions.isNotEmpty()) {
+                items(suggestions, key = { "sg:" + it.kind + it.key }) { sg ->
+                    SearchSuggestionRow(sg,
+                        onPick = { query = it.query; used(it.query); focus.clearFocus() },
+                        onFill = { query = it.query + " " },
+                        onForget = { SearchSuggest.forget(it.query); historyTick++ })
+                }
+                item { Spacer(Modifier.height(8.dp)) }
             }
 
             if (query.trim().length < 2) {
@@ -383,7 +425,7 @@ private fun SearchScreen(actions: SearchActions) {
                     Header(stringResource(R.string.lite_artists))
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(l.artists) { a ->
-                            Column(Modifier.width(96.dp).clickable { actions.openArtist(a) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(Modifier.width(96.dp).clickable { used(); actions.openArtist(a) }, horizontalAlignment = Alignment.CenterHorizontally) {
                                 LibCover(a.coverArtId, Modifier.size(96.dp).clip(CircleShape))
                                 Text(a.name ?: "", color = SHi, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(top = 6.dp))
@@ -396,14 +438,14 @@ private fun SearchScreen(actions: SearchActions) {
                     items(l.songs.take(8)) { s ->
                         val idx = l.songs.indexOf(s)
                         TrackRow(cover = { LibCover(s.coverArtId, it) }, title = s.title ?: "", sub = "${s.artist ?: ""} · ${s.album ?: ""}",
-                            onClick = { actions.play(l.songs, idx) })
+                            onClick = { used(); actions.play(l.songs, idx) })
                     }
                 }
                 if (l != null && l.albums.isNotEmpty()) item {
                     Header(stringResource(R.string.lite_albums))
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(l.albums) { a ->
-                            Column(Modifier.width(130.dp).clickable { actions.openAlbum(a) }) {
+                            Column(Modifier.width(130.dp).clickable { used(); actions.openAlbum(a) }) {
                                 LibCover(a.coverArtId, Modifier.size(130.dp).clip(RoundedCornerShape(6.dp)))
                                 Text(a.name ?: "", color = SHi, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                                 Text(a.artist ?: "", color = SLo, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -441,7 +483,7 @@ private fun SearchScreen(actions: SearchActions) {
                             else if (job.state == "done") Text("✓", color = SAccent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             else DownloadPill { sheetFor = t }
                         },
-                        onClick = { if (job == null) sheetFor = t },
+                        onClick = { used(); if (job == null) sheetFor = t },
                     )
                 }
                 if (missingAlbums.isNotEmpty()) item {
@@ -449,7 +491,7 @@ private fun SearchScreen(actions: SearchActions) {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(missingAlbums) { a ->
                             val job = jobs[a.id]
-                            Column(Modifier.width(140.dp).clickable { actions.openRemoteAlbum(a.id, a.title, a.artist, a.cover) }) {
+                            Column(Modifier.width(140.dp).clickable { used(); actions.openRemoteAlbum(a.id, a.title, a.artist, a.cover) }) {
                                 Box {
                                     RemoteCover(a.cover, Modifier.size(140.dp).clip(RoundedCornerShape(6.dp)))
                                     Box(Modifier.align(Alignment.BottomEnd).padding(6.dp)) {
@@ -511,7 +553,11 @@ private fun statusText(ctx: Context, j: Job): String =
     }
 
 @Composable
-private fun SearchField(value: String, onChange: (String) -> Unit, onClear: () -> Unit, onMic: (() -> Unit)? = null) {
+private fun SearchField(value: String, onChange: (String) -> Unit, onClear: () -> Unit, onMic: (() -> Unit)? = null,
+                        onFocus: (Boolean) -> Unit = {}, onSearch: () -> Unit = {}) {
+    // TextFieldValue so a suggestion put in the field leaves the cursor at its end
+    var tfv by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))) }
+    if (tfv.text != value) tfv = androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))
     Row(
         Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(8.dp)).background(if (DriftColors.dark) Color.White else DriftColors.cardHi).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -521,9 +567,11 @@ private fun SearchField(value: String, onChange: (String) -> Unit, onClear: () -
         Box(Modifier.weight(1f)) {
             if (value.isEmpty()) Text(stringResource(R.string.drift_search_hint), color = Color(0xFF535353), fontSize = 16.sp, fontWeight = FontWeight.Medium)
             BasicTextField(
-                value = value, onValueChange = onChange, singleLine = true,
+                value = tfv, onValueChange = { tfv = it; if (it.text != value) onChange(it.text) }, singleLine = true,
                 textStyle = TextStyle(color = Color(0xFF121212), fontSize = 16.sp, fontWeight = FontWeight.Medium),
-                cursorBrush = SolidColor(Color(0xFF121212)), modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch() }),
+                cursorBrush = SolidColor(Color(0xFF121212)), modifier = Modifier.fillMaxWidth().onFocusChanged { onFocus(it.isFocused) },
             )
         }
         if (value.isNotEmpty()) Text("✕", color = Color(0xFF121212), fontSize = 18.sp, modifier = Modifier.clickable(onClick = onClear).padding(6.dp))

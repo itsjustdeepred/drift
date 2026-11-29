@@ -395,20 +395,18 @@ public class SongHorizontalAdapter extends RecyclerView.Adapter<SongHorizontalAd
                 // The local song ID can remain selected after taking control of
                 // another phone. Never resume that paused local player here.
                 if (tappedSong.getId().equals(LanRemoteSession.current().getMediaId())) {
-                    LanRemoteSession.command(LanRemoteSession.current().getPlayWhenReady() ? "pause" : "play");
+                    // Drift: tapping the song that is playing starts it over
+                    LanRemoteSession.command("seek", 0);
+                    LanRemoteSession.command("play");
                 } else {
                     click.onMediaClick(bundle);
                 }
             } else if (tappedSong.getId().equals(currentPlayingId)) {
-                Log.i("SongHorizontalAdapter", "Tapping on currently playing song, toggling playback");
-                try{
+                // Drift: tapping the song that is playing starts it over (pause stays on the player)
+                try {
                     MediaBrowser mediaBrowser = mediaBrowserListenableFuture.get();
-                    Log.i("SongHorizontalAdapter", "MediaBrowser retrieved, isPlaying: " + isPlaying);
-                    if (isPlaying) {
-                        mediaBrowser.pause();
-                    } else {
-                        mediaBrowser.play();
-                    }
+                    mediaBrowser.seekTo(mediaBrowser.getCurrentMediaItemIndex(), 0);
+                    mediaBrowser.play();
                 } catch (ExecutionException | InterruptedException e) {
                     Log.e("SongHorizontalAdapter", "Error getting MediaBrowser", e);
                 }

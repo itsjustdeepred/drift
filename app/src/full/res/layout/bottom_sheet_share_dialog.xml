@@ -67,7 +67,7 @@
         <TextView
             android:drawableStart="@drawable/ic_link"
             android:drawablePadding="20dp"
-            android:drawableTint="#FFFFFFFF"
+            android:drawableTint="?attr/colorOnSurfaceVariant"
             android:gravity="center_vertical"
             android:id="@+id/copy_link_text_view"
             style="@style/LabelMedium"
@@ -84,7 +84,7 @@
         <TextView
             android:drawableStart="@drawable/ic_refresh"
             android:drawablePadding="20dp"
-            android:drawableTint="#FFFFFFFF"
+            android:drawableTint="?attr/colorOnSurfaceVariant"
             android:gravity="center_vertical"
             android:id="@+id/update_share_preferences_text_view"
             style="@style/LabelMedium"
@@ -101,7 +101,7 @@
         <TextView
             android:drawableStart="@drawable/ic_delete"
             android:drawablePadding="20dp"
-            android:drawableTint="#FFFFFFFF"
+            android:drawableTint="?attr/colorOnSurfaceVariant"
             android:gravity="center_vertical"
             android:id="@+id/delete_share_text_view"
             style="@style/LabelMedium"

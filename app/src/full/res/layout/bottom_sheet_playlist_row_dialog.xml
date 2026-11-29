@@ -105,7 +105,7 @@
                 <TextView
             android:drawableStart="@drawable/ic_skip_next"
             android:drawablePadding="20dp"
-            android:drawableTint="#FFFFFFFF"
+            android:drawableTint="?attr/colorOnSurfaceVariant"
             android:gravity="center_vertical"
                     style="@style/LabelMedium"
                     android:layout_width="wrap_content"

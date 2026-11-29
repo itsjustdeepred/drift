@@ -53,7 +53,7 @@
         <TextView
             android:drawableStart="@drawable/ic_delete"
             android:drawablePadding="20dp"
-            android:drawableTint="#FFFFFFFF"
+            android:drawableTint="?attr/colorOnSurfaceVariant"
             android:gravity="center_vertical"
             android:id="@+id/delete_text_view"
             style="@style/LabelMedium"
