@@ -14,10 +14,9 @@ Your library, with the experience of a big streaming service.
 [![Donate](https://img.shields.io/badge/donate-ETH-627EEA?logo=ethereum&logoColor=white)](#support)
 [![Stars](https://img.shields.io/github/stars/itsjustdeepred/drift?style=flat&logo=github&color=FFC145&label=stars&cacheSeconds=3600)](../../stargazers)
 
-<img src="docs/screenshots/home.jpg" width="23%" alt="Home"/>&nbsp;
-<img src="docs/screenshots/playlist.jpg" width="23%" alt="Playlist"/>&nbsp;
-<img src="docs/screenshots/player.jpg" width="23%" alt="Player"/>&nbsp;
-<img src="docs/screenshots/lyrics.jpg" width="23%" alt="Lyrics"/>
+[Why](#why) · [Screenshots](#screenshots) · [Drift or Drift Lite?](#compare) · [How it works](#how-it-works) · [The stack](#the-stack) · [Install](#install) · [FAQ](#faq)
+
+<img src="docs/showcase.webp" width="100%" alt="Drift: library, album, home, player and synced lyrics"/>
 
 </div>
 
@@ -39,12 +38,15 @@ difference: the music is yours, it stays on your server, and when something is m
 library from the app.
 
 <table>
-<tr><td align="center" width="33%"><img src="docs/features/server.svg" width="48" alt=""/><br/><b>Your server</b><br/><sub>Navidrome or any Subsonic server, plus Jellyfin and Emby.</sub></td><td align="center" width="33%"><img src="docs/features/mixes.svg" width="48" alt=""/><br/><b>Made for you</b><br/><sub>Daily Mixes, Discover Weekly, Release Radar, On Repeat, rebuilt every night.</sub></td><td align="center" width="33%"><img src="docs/features/radio.svg" width="48" alt=""/><br/><b>Radio from any song</b><br/><sub>Endless mixes of songs that sound alike, from your library.</sub></td></tr>
-<tr><td align="center" width="33%"><img src="docs/features/missing.svg" width="48" alt=""/><br/><b>Get what's missing</b><br/><sub>Search the whole catalog. Not in your library? One tap adds the song or the album.</sub></td><td align="center" width="33%"><img src="docs/features/charts.svg" width="48" alt=""/><br/><b>Charts and playlists</b><br/><sub>Charts and editorial playlists matched against your files.</sub></td><td align="center" width="33%"><img src="docs/features/follow.svg" width="48" alt=""/><br/><b>Follow playlists</b><br/><sub>Kept up to date every day, new songs downloaded if you want.</sub></td></tr>
-<tr><td align="center" width="33%"><img src="docs/features/releases.svg" width="48" alt=""/><br/><b>New releases</b><br/><sub>What your artists released, and which of those you don't have yet.</sub></td><td align="center" width="33%"><img src="docs/features/lyrics.svg" width="48" alt=""/><br/><b>Synced lyrics</b><br/><sub>Full screen, line by line. Fetched for your whole library.</sub></td><td align="center" width="33%"><img src="docs/features/wave.svg" width="48" alt=""/><br/><b>Waveforms</b><br/><sub>The seek bar shows the shape of the song.</sub></td></tr>
-<tr><td align="center" width="33%"><img src="docs/features/recognize.svg" width="48" alt=""/><br/><b>Recognize songs</b><br/><sub>Tap the mic: play it, add it to a playlist, or download it.</sub></td><td align="center" width="33%"><img src="docs/features/offline.svg" width="48" alt=""/><br/><b>Offline</b><br/><sub>Keep songs, albums and playlists on the phone.</sub></td><td align="center" width="33%"><img src="docs/features/quality.svg" width="48" alt=""/><br/><b>Smart quality</b><br/><sub>Original files on Wi-Fi, lighter streams on mobile data. Your choice.</sub></td></tr>
-<tr><td align="center" width="33%"><img src="docs/features/auto.svg" width="48" alt=""/><br/><b>Android Auto</b><br/><sub>Made for you, recents and playlists in the car. Voice search too.</sub></td><td align="center" width="33%"><img src="docs/features/cast.svg" width="48" alt=""/><br/><b>Speakers and Cast</b><br/><sub>Sonos (also grouped), DLNA and Chromecast, with the phone's volume keys.</sub></td><td align="center" width="33%"><img src="docs/features/playlists.svg" width="48" alt=""/><br/><b>Your playlists</b><br/><sub>Saved on your server, pinned and reordered in the app.</sub></td></tr>
-<tr><td align="center" width="33%"><img src="docs/features/themes.svg" width="48" alt=""/><br/><b>Light, dark, true black</b><br/><sub>Follows your phone. Pick from 18 accent colors.</sub></td><td align="center" width="33%"><img src="docs/features/languages.svg" width="48" alt=""/><br/><b>Six languages</b><br/><sub>English, Italian, Spanish, French, German, Portuguese.</sub></td><td align="center" width="33%"><img src="docs/features/updates.svg" width="48" alt=""/><br/><b>Updates in the app</b><br/><sub>New versions show up with a short changelog.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/server.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Your server</b><br/><sub>Navidrome or any Subsonic server, plus Jellyfin and Emby.</sub></td><td width="50%" valign="top"><img src="docs/features/mixes.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Made for you</b><br/><sub>Daily Mixes, Discover Weekly, Release Radar, On Repeat, rebuilt every night.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/radio.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Radio from any song</b><br/><sub>Endless mixes of songs that sound alike, from your library.</sub></td><td width="50%" valign="top"><img src="docs/features/missing.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Get what's missing</b><br/><sub>Search the whole catalog. Not in your library? One tap adds the song or the album.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/charts.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Charts and playlists</b><br/><sub>Charts and editorial playlists matched against your files.</sub></td><td width="50%" valign="top"><img src="docs/features/follow.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Follow playlists</b><br/><sub>Kept up to date every day, new songs downloaded if you want.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/releases.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>New releases</b><br/><sub>What your artists released, and which of those you don't have yet.</sub></td><td width="50%" valign="top"><img src="docs/features/lyrics.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Synced lyrics</b><br/><sub>Full screen, line by line. Fetched for your whole library.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/wave.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Waveforms</b><br/><sub>The seek bar shows the shape of the song.</sub></td><td width="50%" valign="top"><img src="docs/features/recognize.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Recognize songs</b><br/><sub>Tap the mic: play it, add it to a playlist, or download it.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/offline.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Offline</b><br/><sub>Keep songs, albums and playlists on the phone.</sub></td><td width="50%" valign="top"><img src="docs/features/quality.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Smart quality</b><br/><sub>Original files on Wi-Fi, lighter streams on mobile data. Your choice.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/auto.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Android Auto</b><br/><sub>Made for you, recents and playlists in the car. Voice search too.</sub></td><td width="50%" valign="top"><img src="docs/features/cast.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Speakers and Cast</b><br/><sub>Sonos (also grouped), DLNA and Chromecast, with the phone's volume keys.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/playlists.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Your playlists</b><br/><sub>Saved on your server, pinned and reordered in the app.</sub></td><td width="50%" valign="top"><img src="docs/features/themes.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Light, dark, true black</b><br/><sub>Follows your phone. Pick from 18 accent colors.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/languages.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Six languages</b><br/><sub>English, Italian, Spanish, French, German, Portuguese.</sub></td><td width="50%" valign="top"><img src="docs/features/updates.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Updates in the app</b><br/><sub>New versions show up with a short changelog.</sub></td></tr>
 </table>
 
 <br/><br/>
@@ -54,17 +56,34 @@ library from the app.
 
 <div align="center">
 
-| Home | Album | Playlist | Player |
-|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/home.jpg" width="200"/> | <img src="docs/screenshots/album.jpg" width="200"/> | <img src="docs/screenshots/playlist.jpg" width="200"/> | <img src="docs/screenshots/player.jpg" width="200"/> |
-| **Synced lyrics** | **Up next** | **Search** | **Library** |
-| <img src="docs/screenshots/lyrics.jpg" width="200"/> | <img src="docs/screenshots/queue.jpg" width="200"/> | <img src="docs/screenshots/search.jpg" width="200"/> | <img src="docs/screenshots/library.jpg" width="200"/> |
-| **Recognize a song** | **Connect your server** | **Settings** | **Light theme** |
-| <img src="docs/screenshots/recognize.jpg" width="200"/> | <img src="docs/screenshots/connect.jpg" width="200"/> | <img src="docs/screenshots/settings.jpg" width="200"/> | <img src="docs/screenshots/home-light.jpg" width="200"/> |
+<img src="docs/gallery-1.webp" width="100%" alt="Home, mixes and search"/>
+<img src="docs/gallery-2.webp" width="100%" alt="Library, album and playlist"/>
+<img src="docs/gallery-3.webp" width="100%" alt="Artist, player and synced lyrics"/>
+<img src="docs/gallery-4.webp" width="100%" alt="Playlists, settings and the light theme"/>
 
-<sub>The library in the screenshots is a demo server with generated covers and made-up titles.</sub>
+<sub>Everything in the screenshots is made up for the demo: artists, albums, lyrics and cover art are generated, not taken from any catalog.</sub>
 
 </div>
+
+<br/><br/>
+
+<a name="compare"></a>
+<img src="docs/sections/compare.svg" width="100%" alt="Drift or Drift Lite?"/>
+
+Two apps with the same look, for two different needs.
+
+| | **Drift Lite** | **Drift** |
+|:--|:--|:--|
+| **For** | Everyone | People with a music server |
+| **Music from** | YouTube Music | Your Navidrome / Subsonic library |
+| **Setup** | None | A server, optionally Undertow |
+| **Account** | None | Your server login |
+| **Home** | Charts, genres, new releases | Your mixes, radio, recents |
+| **Missing music** | One search away | Downloaded into your library |
+| **Offline, lyrics, Android Auto, Sonos** | Yes | Yes |
+| **Price** | Free, no ads | Free, no ads |
+
+You are looking at **Drift**. The one that needs no server is here: **[Drift Lite](https://github.com/itsjustdeepred/drift-lite)**.
 
 <br/><br/>
 

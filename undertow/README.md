@@ -75,7 +75,7 @@ All settings live in `<data>/config.json` (written atomically, previous version 
 | `metadata` | `deezer_enabled`, `timeout` |
 | `downloads` | `max_concurrent_tracks` |
 | `downloads.youtube` | `enabled`, `format`, `codec`, `cookies_file`, `duration_tolerance`, `auto_update` (restart) |
-| `downloads.slskd` | `enabled`, `url`, `api_key`, `downloads_dir`, `formats` (preference order), `min_bitrate`, `search_timeout`, `transfer_timeout`, `duration_tolerance`, `upgrade_after_youtube` |
+| `downloads.slskd` | `enabled`, `url`, `api_key`, `downloads_dir`, `formats` (preference order), `min_bitrate`, `search_timeout`, `transfer_timeout`, `duration_tolerance`, `upgrade_after_youtube`, `max_concurrent` |
 | `downloads.lidarr` | `enabled`, `url`, `api_key`, `root_folder`, `quality_profile_id`, `metadata_profile_id`, `path_mapping[{lidarr_path, local_path}]`, `give_up_hours` |
 | `lyrics` | `enabled`, `providers` (`lrclib`), `lrclib_url`, `write_plain_txt`, `duration_tolerance`, `pause_seconds`, `backfill_enabled`, `backfill_hour`, `backfill_limit`, `retry_after_days`, `on_demand`, `on_demand_negative_cache_days` |
 | `waveforms` | `enabled`, `bars`, `max_concurrent`, `cache_dir` |

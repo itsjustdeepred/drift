@@ -162,6 +162,8 @@ class SlskdSettings(_M):
                                 title="Length tolerance", unit="seconds", ge=1, le=60)
     upgrade_after_youtube: bool = F(True, "After a YouTube download, keep looking on Soulseek for a better file and replace it.",
                                     title="Upgrade YouTube downloads to better files")
+    max_concurrent: int = F(2, "How many Soulseek searches and transfers run at the same time. The others wait their turn.",
+                            title="Simultaneous Soulseek searches", unit="tracks", ge=1, le=10)
 
     @field_validator("formats")
     @classmethod

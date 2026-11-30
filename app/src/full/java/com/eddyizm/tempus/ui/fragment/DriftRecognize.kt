@@ -1,6 +1,6 @@
 package com.eddyizm.tempus.ui.fragment
 
-import com.eddyizm.tempus.ui.components.DriftColors
+import com.eddyizm.tempus.ui.components.DriftPalette
 import android.content.Context
 import android.media.MediaRecorder
 import android.os.Build
@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,7 +104,7 @@ fun RecognizeHost(requests: Int, hooks: RecognizeHooks) {
     val ctx = LocalContext.current
     var rationale by remember { mutableStateOf(false) }
     var blocked by remember { mutableStateOf(false) }
-    var open by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
 
     fun ask() = hooks.askMic { granted, isBlocked ->
         when {
@@ -144,10 +145,10 @@ fun RecognizeMicButton(tint: Color, onClick: () -> Unit) {
 
 private enum class Phase { LISTENING, SEARCHING, RESULT }
 
-private val RBg get() = DriftColors.bg
+private val RBg get() = DriftPalette.bg
 private val RAccent get() = com.eddyizm.tempus.helper.DriftAccent.compose
-private val RHi get() = DriftColors.text
-private val RLo get() = DriftColors.textLo
+private val RHi get() = DriftPalette.text
+private val RLo get() = DriftPalette.textLo
 
 @Composable
 private fun RecognizeScreen(hooks: RecognizeHooks, onClose: () -> Unit) {
@@ -208,9 +209,8 @@ private fun RecognizeScreen(hooks: RecognizeHooks, onClose: () -> Unit) {
                     null -> Unit
                 }
             }
-            Box(Modifier.statusBarsPadding().padding(8.dp).size(48.dp).clip(CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
-                Text("✕", color = RHi, fontSize = 22.sp)
-            }
+            com.eddyizm.tempus.ui.components.DriftGlyphButton("✕", stringResource(R.string.drift_recog_close), RHi, 22.sp,
+                Modifier.statusBarsPadding().padding(8.dp), onClick = onClose)
         }
     }
 }
@@ -230,13 +230,14 @@ private fun FoundCard(
     val repo = remember { com.eddyizm.tempus.repository.PlaylistRepository() }
     val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     fun reload() {
-        Thread {
+        com.eddyizm.tempus.helper.DriftIo.run {
             val l = runCatching { App.getSubsonicClientInstance(false).playlistClient.getPlaylists().execute().body()?.subsonicResponse?.playlists?.playlists }.getOrNull()
             if (l != null) main.post { playlists = l }
-        }.start()
+        }
     }
     LaunchedEffect(s.songId) { if (s.songId != null) reload() }
-    fun say(msg: String) { main.post { toast(msg) } }
+    // posted from repository callbacks, possibly after the screen is gone: the host's toast must not need an attached fragment
+    fun say(msg: String) { main.post { runCatching { toast(msg) } } }
 
     if (creating && s.songId != null) com.eddyizm.tempus.ui.components.NameDialog(stringResource(R.string.lite_new_playlist), name, { name = it },
         confirm = stringResource(R.string.lite_create), onDismiss = { creating = false }) {
@@ -251,7 +252,7 @@ private fun FoundCard(
     androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 28.dp, end = 28.dp, top = 72.dp, bottom = 40.dp)) {
         item {
-            Box(Modifier.statusBarsPadding().size(240.dp).clip(RoundedCornerShape(10.dp)).background(DriftColors.card)) {
+            Box(Modifier.statusBarsPadding().size(240.dp).clip(RoundedCornerShape(10.dp)).background(DriftPalette.card)) {
                 if (s.cover != null) GlideImage(s.cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
             Spacer(Modifier.height(22.dp))
@@ -293,7 +294,7 @@ private fun FoundCard(
                     override fun onAllSkipped() = say(ctx.getString(R.string.lite_already_in, p.name ?: ""))
                 })
             }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(DriftColors.card))
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(DriftPalette.card))
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Text(p.name ?: "", color = RHi, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(androidx.compose.ui.res.pluralStringResource(R.plurals.lite_tracks, p.songCount, p.songCount), color = RLo, fontSize = 13.sp)
@@ -329,7 +330,7 @@ private fun Pill(text: String, primary: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier.padding(vertical = 5.dp).clip(RoundedCornerShape(50))
             .background(if (primary) RAccent else Color.Transparent)
-            .border(1.dp, if (primary) Color.Transparent else DriftColors.stroke, RoundedCornerShape(50))
+            .border(1.dp, if (primary) Color.Transparent else DriftPalette.stroke, RoundedCornerShape(50))
             .clickable(onClick = onClick).padding(horizontal = 26.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = if (primary) Color.Black else RHi, fontSize = 15.sp, fontWeight = FontWeight.Bold) }

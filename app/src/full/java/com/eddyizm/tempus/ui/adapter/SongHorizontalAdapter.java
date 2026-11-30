@@ -380,6 +380,23 @@ public class SongHorizontalAdapter extends RecyclerView.Adapter<SongHorizontalAd
             itemView.setOnLongClickListener(v -> onLongClick());
 
             item.searchResultSongMoreButton.setOnClickListener(v -> onLongClick());
+            // Drift: the pause/play glyph of the playing row is a real button (a tap on the row itself starts the song over)
+            item.playPauseIcon.setOnClickListener(v -> togglePlayback());
+        }
+
+        private void togglePlayback() {
+            int pos = getBindingAdapterPosition();
+            if (pos == RecyclerView.NO_POSITION) return;
+            if (LanRemoteSession.isActive()) {
+                LanRemoteSession.command(isPlaying ? "pause" : "play");
+                return;
+            }
+            try {
+                MediaBrowser mediaBrowser = mediaBrowserListenableFuture.get();
+                if (mediaBrowser.isPlaying()) mediaBrowser.pause(); else mediaBrowser.play();
+            } catch (ExecutionException | InterruptedException e) {
+                Log.e("SongHorizontalAdapter", "togglePlayback", e);
+            }
         }
 
         public void onClick() {

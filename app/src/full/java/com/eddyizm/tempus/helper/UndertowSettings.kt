@@ -24,12 +24,12 @@ object UndertowSettings {
         }
         f.findPreference<Preference>("undertow_test")?.setOnPreferenceClickListener { p ->
             p.summary = f.getString(R.string.drift_undertow_testing)
-            Thread {
+            com.eddyizm.tempus.helper.DriftIo.run {
                 val err = Undertow.check()
                 if (f.isAdded) f.requireActivity().runOnUiThread {
                     p.summary = if (err == null) f.getString(R.string.drift_undertow_connected) else f.getString(R.string.drift_undertow_no_answer, err)
                 }
-            }.start()
+            }
             true
         }
         f.findPreference<Preference>("undertow_panel")?.setOnPreferenceClickListener {

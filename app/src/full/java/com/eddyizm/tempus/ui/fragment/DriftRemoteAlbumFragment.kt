@@ -1,6 +1,6 @@
 package com.eddyizm.tempus.ui.fragment
 
-import com.eddyizm.tempus.ui.components.DriftColors
+import com.eddyizm.tempus.ui.components.DriftPalette
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -28,13 +28,14 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,14 +65,19 @@ import com.bumptech.glide.integration.compose.GlideImage
 import com.eddyizm.tempus.R
 import com.eddyizm.tempus.helper.DriftMixes
 import com.eddyizm.tempus.ui.activity.MainActivity
+import com.eddyizm.tempus.ui.components.DriftErrorNote
+import com.eddyizm.tempus.ui.components.DriftGlyphButton
+import com.eddyizm.tempus.ui.components.driftRecordTypeLabel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val RBg get() = DriftColors.bg
+private val RBg get() = DriftPalette.bg
 private val RAcc get() = com.eddyizm.tempus.helper.DriftAccent.compose
-private val RHi get() = DriftColors.text
-private val RLo get() = DriftColors.textLo
+private val RHi get() = DriftPalette.text
+private val RLo get() = DriftPalette.textLo
 
 /**
  * Drift: page of an album you don't own (from Deezer): cover, tracks, "Download album" (Lidarr)
@@ -98,7 +104,8 @@ class DriftRemoteAlbumFragment : Fragment() {
             setContent {
                 RemoteAlbumScreen(
                     a.getLong(ARG_ID), a.getString(ARG_TITLE), a.getString(ARG_ARTIST), a.getString(ARG_COVER),
-                    toast = { Toast.makeText(requireContext(), it, Toast.LENGTH_SHORT).show() },
+                    // may be called after the fragment is detached: never requireContext() here
+                    toast = { msg -> context?.applicationContext?.let { Toast.makeText(it, msg, Toast.LENGTH_SHORT).show() } },
                     play = { songs, i ->
                         browser?.let { b ->
                             com.eddyizm.tempus.service.MediaManager.startQueue(b, songs, i)
@@ -144,17 +151,25 @@ private fun RemoteAlbumScreen(id: Long, title0: String?, artist0: String?, cover
     val retrying = remember { mutableStateMapOf<Long, Boolean>() }
     // Tracks already in the library (including just downloaded ones): they play from here
     val inLibrary = remember { mutableStateMapOf<Long, com.eddyizm.tempus.subsonic.models.Child>() }
-    val doneCount = jobs.values.count { it.state == "done" }
-    LaunchedEffect(album, doneCount) {
+    // downloads that reached "done" while this screen was open (deezer ids of tracks, or of the album)
+    val finished = remember { mutableStateListOf<Long>() }
+    // the whole album is looked up once, when it arrives
+    LaunchedEffect(album) {
         val a = album ?: return@LaunchedEffect
-        withContext(Dispatchers.IO) {
-            a.tracks.filter { it.id !in inLibrary }.forEach { t ->
-                runCatching {
-                    com.eddyizm.tempus.App.getSubsonicClientInstance(false).searchingClient.search3("${t.artist} ${t.title}", 10, 0, 0, 0, 0, 0)
-                        .execute().body()?.subsonicResponse?.searchResult3?.songs.orEmpty()
-                        .firstOrNull { libNorm(it.title) == libNorm(t.title) && libNorm(it.artist).contains(libNorm(t.artist).substringBefore(' ')) }
-                }.getOrNull()?.let { inLibrary[t.id] = it }
-            }
+        lookUpInLibrary(a.tracks.filter { it.id !in inLibrary }, inLibrary)
+    }
+    // afterwards only what a finished download delivered is checked again
+    LaunchedEffect(album, finished.size) {
+        val a = album ?: return@LaunchedEffect
+        val ids = finished.toSet()
+        if (ids.isEmpty()) return@LaunchedEffect
+        val whole = id in ids || a.id in ids
+        // Navidrome sees a new file only after its scan: a few spaced attempts
+        for (attempt in 0 until 4) {
+            val pending = a.tracks.filter { (whole || it.id in ids) && it.id !in inLibrary }
+            if (pending.isEmpty()) break
+            if (attempt > 0) delay(20_000)
+            lookUpInLibrary(pending, inLibrary)
         }
     }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
@@ -164,7 +179,11 @@ private fun RemoteAlbumScreen(id: Long, title0: String?, artist0: String?, cover
             var askedAt = 0L
             while (true) {
                 val all = withContext(Dispatchers.IO) { DriftMixes.jobs() }
-                all.groupBy { it.deezerId }.forEach { (k, v) -> jobs[k] = v.first() }
+                all.groupBy { it.deezerId }.forEach { (k, v) ->
+                    val was = jobs[k]
+                    jobs[k] = v.first()
+                    if (was != null && was.state != "done" && v.first().state == "done" && k !in finished) finished.add(k)
+                }
                 if (albumAsked || trackAsked.isNotEmpty()) { if (askedAt == 0L) askedAt = System.currentTimeMillis() }
                 val justAsked = askedAt != 0L && System.currentTimeMillis() - askedAt < 30_000
                 kotlinx.coroutines.delay(if (jobs.values.any { it.active } || justAsked || retrying.isNotEmpty()) 3000 else 15000)
@@ -180,21 +199,21 @@ private fun RemoteAlbumScreen(id: Long, title0: String?, artist0: String?, cover
     val artist = album?.artist ?: artist0 ?: ""
     val cover = album?.cover ?: cover0
 
-    LazyColumn(Modifier.fillMaxSize().background(RBg), contentPadding = PaddingValues(bottom = 180.dp)) {
+    LazyColumn(Modifier.fillMaxSize().background(RBg), contentPadding = PaddingValues(bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar)) {
         item {
             Box(Modifier.fillMaxWidth()) {
                 if (cover != null) GlideImage(cover, null, Modifier.matchParentSize().blur(60.dp), contentScale = ContentScale.Crop, alpha = 0.55f)
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, RBg))))
                 Column(Modifier.statusBarsPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("←", color = RHi, fontSize = 26.sp, modifier = Modifier.align(Alignment.Start).clip(CircleShape).clickable(onClick = back).padding(8.dp))
-                    Box(Modifier.size(230.dp).clip(RoundedCornerShape(6.dp)).background(DriftColors.card)) {
+                    DriftGlyphButton("←", stringResource(R.string.lite_back), RHi, 26.sp, Modifier.align(Alignment.Start), onClick = back)
+                    Box(Modifier.size(230.dp).clip(RoundedCornerShape(6.dp)).background(DriftPalette.card)) {
                         if (cover != null) GlideImage(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     }
                     Spacer(Modifier.height(18.dp))
                     Text(title, color = RHi, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.fillMaxWidth())
                     Text(artist, color = RHi, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                     album?.let { a ->
-                        Text(listOfNotNull(a.type?.replaceFirstChar { it.uppercase() }, a.date.take(4).ifBlank { null }, pluralStringResource(R.plurals.lite_tracks, a.tracks.size, a.tracks.size),
+                        Text(listOfNotNull(driftRecordTypeLabel(a.type), a.date.take(4).ifBlank { null }, pluralStringResource(R.plurals.lite_tracks, a.tracks.size, a.tracks.size),
                             a.label).joinToString(" · "), color = RLo, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
                     }
                     val aj = jobs[id]
@@ -205,7 +224,7 @@ private fun RemoteAlbumScreen(id: Long, title0: String?, artist0: String?, cover
                             if (aj?.active == true) com.eddyizm.tempus.ui.components.DriftDownloadBar(aj.progress, Modifier.padding(end = 12.dp))
                         }
                         Box(
-                            Modifier.clip(RoundedCornerShape(50)).background(if (albumAsked) DriftColors.cardHi else RAcc)
+                            Modifier.clip(RoundedCornerShape(50)).background(if (albumAsked) DriftPalette.cardHi else RAcc)
                                 .clickable(enabled = !albumAsked) {
                                     albumAsked = true
                                     scope.launch {
@@ -232,7 +251,7 @@ private fun RemoteAlbumScreen(id: Long, title0: String?, artist0: String?, cover
                 val tj = jobs[t.id]
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(t.title, color = RHi, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${if (t.explicit) "E · " else ""}${t.artist} · ${t.duration / 60}:${"%02d".format(t.duration % 60)}",
+                    Text("${if (t.explicit) stringResource(R.string.fixf_explicit_badge) + " · " else ""}${t.artist} · ${t.duration / 60}:${"%02d".format(t.duration % 60)}",
                         color = RLo, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     tj?.let { Text(DriftMixes.statusText(it), color = RAcc, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     if (tj?.active == true) com.eddyizm.tempus.ui.components.DriftDownloadBar(tj.progress)
@@ -278,35 +297,69 @@ class DriftMissingFragment : Fragment() {
 @Composable
 private fun MissingScreen(open: (DriftMixes.MissingRelease) -> Unit, back: () -> Unit) {
     var list by remember { mutableStateOf<List<DriftMixes.MissingRelease>?>(null) }
-    LaunchedEffect(Unit) {
-        list = withContext(Dispatchers.IO) { DriftMixes.fetch()?.mixes?.flatMap { it.missing }.orEmpty() }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reload) {
+        error = null
+        val r = withContext(Dispatchers.IO) { DriftMixes.fetch() }
+        if (r == null) error = withContext(Dispatchers.IO) { com.eddyizm.tempus.helper.Undertow.diagnose(R.string.fixf_what_missing_releases) }
+        else list = r.mixes.flatMap { it.missing }
     }
     Column(Modifier.fillMaxSize().background(RBg)) {
         Row(Modifier.statusBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("←", color = RHi, fontSize = 26.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = back).padding(8.dp))
+            DriftGlyphButton("←", stringResource(R.string.lite_back), RHi, 26.sp, onClick = back)
             Column(Modifier.padding(start = 4.dp)) {
                 Text(stringResource(R.string.drift_missing_title), color = RHi, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                 Text(stringResource(R.string.drift_missing_subtitle), color = RLo, fontSize = 13.sp)
             }
         }
+        // a failed load says why instead of leaving an empty grid
+        error?.let { e -> DriftErrorNote(e) { reload++ } }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 180.dp),
+            columns = GridCells.Fixed(2), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             items(list.orEmpty()) { r ->
                 Column(Modifier.clickable { open(r) }) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)).background(DriftColors.card)) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)).background(DriftPalette.card)) {
                         if (r.cover != null) GlideImage(r.cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     }
                     Text(r.title, color = RHi, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                    Text("${r.artist} · ${r.type ?: "album"} · ${r.date}", color = RLo, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${r.artist} · ${driftRecordTypeLabel(r.type) ?: stringResource(R.string.lite_album)} · ${r.date}", color = RLo, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
     }
 }
 
+private val LIB_NORM_MARKS = Regex("\\p{M}+")
+private val LIB_NORM_FEAT = Regex("\\((feat|ft|with)[^)]*\\)|\\[[^]]*]")
+private val LIB_NORM_SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
+
+/** Comparison key: no accents, no "(feat. …)", letters and digits of any script. */
 private fun libNorm(s: String?): String =
-    java.text.Normalizer.normalize(s ?: "", java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase()
-        .replace(Regex("\\((feat|ft|with)[^)]*\\)|\\[[^]]*]"), " ")
-        .replace(Regex("[^a-z0-9]+"), " ").trim()
+    java.text.Normalizer.normalize(s ?: "", java.text.Normalizer.Form.NFD).replace(LIB_NORM_MARKS, "").lowercase()
+        .replace(LIB_NORM_FEAT, " ")
+        .replace(LIB_NORM_SEPARATORS, " ").trim()
+
+/** The library song matching a Deezer track (same title, artist starting alike); null when a key is empty. Blocking. */
+private fun findInLibrary(t: DriftMixes.RemoteTrack): com.eddyizm.tempus.subsonic.models.Child? {
+    val title = libNorm(t.title)
+    val artistWord = libNorm(t.artist).substringBefore(' ')
+    // never match on an empty key: "" equals every other empty title and is contained in every artist
+    if (title.isEmpty() || artistWord.isEmpty()) return null
+    return runCatching {
+        com.eddyizm.tempus.App.getSubsonicClientInstance(false).searchingClient.search3("${t.artist} ${t.title}", 10, 0, 0, 0, 0, 0)
+            .execute().body()?.subsonicResponse?.searchResult3?.songs.orEmpty()
+            .firstOrNull { libNorm(it.title) == title && libNorm(it.artist).contains(artistWord) }
+    }.getOrNull()
+}
+
+/** One search per track, in order, stopping as soon as the caller is cancelled. */
+private suspend fun lookUpInLibrary(tracks: List<DriftMixes.RemoteTrack>, into: MutableMap<Long, com.eddyizm.tempus.subsonic.models.Child>) =
+    withContext(Dispatchers.IO) {
+        for (t in tracks) {
+            ensureActive()
+            findInLibrary(t)?.let { into[t.id] = it }
+        }
+    }

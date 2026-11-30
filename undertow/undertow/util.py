@@ -12,9 +12,11 @@ BAD_WORDS = ("live", "remix", "cover", "karaoke", "sped up", "slowed", "instrume
 
 
 def norm(s: str) -> str:
-    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
+    """Lowercase matching key: accents folded, letters and digits of any script kept, the rest is a space."""
+    s = unicodedata.normalize("NFKD", s or "").lower()
     s = re.sub(r"\((feat|ft|with)[^)]*\)|\[[^\]]*\]", " ", s)
-    s = re.sub(r"[^a-z0-9]+", " ", s)
+    # combining marks are dropped (not turned into a space) so that accented words stay whole
+    s = "".join(ch if ch.isalnum() else " " for ch in s if not unicodedata.category(ch).startswith("M"))
     return " ".join(s.split())
 
 

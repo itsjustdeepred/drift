@@ -19,6 +19,7 @@ log = logging.getLogger("undertow.jobs")
 
 JOBS: dict[str, dict] = {}
 ACTIVE = ("queued", "searching", "downloading")
+KEEP_FINISHED = 200     # finished jobs kept in memory and in jobs.json
 
 # code -> default English detail. Listed in the README for app translations.
 CODES = {
@@ -58,7 +59,7 @@ def jobs_file():
 
 def save_jobs():
     """Also called from yt-dlp threads: snapshot copy, then a locked atomic write."""
-    snap = [dict(j) for j in list(JOBS.values())[-200:]]
+    snap = [dict(j) for j in list(JOBS.values())[-KEEP_FINISHED:]]
     with _save_lock:
         config.DATA.mkdir(parents=True, exist_ok=True)
         tmp = config.DATA / f"jobs.{uuid.uuid4().hex}.tmp"
@@ -99,9 +100,17 @@ def new_job(mode: str, deezer_id: int, meta: dict) -> dict:
            "title": meta["title"], "artist": meta["artist"], "cover": meta.get("cover"),
            "state": "queued", "code": "queued", "detail": "", "quality": None, "path": None,
            "lyrics": None, "created": time.time(), "updated": time.time()}
+    prune()
     JOBS[job["id"]] = job
     save_jobs()
     return job
+
+
+def prune():
+    """Forget the oldest finished jobs beyond KEEP_FINISHED. Jobs still running are never dropped."""
+    finished = [i for i, j in JOBS.items() if j["state"] not in ACTIVE + ("upgrading",)]
+    for i in finished[:max(0, len(finished) - KEEP_FINISHED)]:
+        del JOBS[i]
 
 
 def find_active(mode: str, deezer_id: int) -> dict | None:

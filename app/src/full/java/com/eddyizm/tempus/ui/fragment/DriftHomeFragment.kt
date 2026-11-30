@@ -2,7 +2,7 @@ package com.eddyizm.tempus.ui.fragment
 
 import com.eddyizm.tempus.ui.components.SpotifyCard
 
-import com.eddyizm.tempus.ui.components.DriftColors
+import com.eddyizm.tempus.ui.components.DriftPalette
 import android.content.ComponentName
 import android.os.Build
 import android.os.Bundle
@@ -34,34 +34,43 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,15 +125,16 @@ class DriftHomeFragment : Fragment() {
         return ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
+                // each getter starts a request while its LiveData is still empty: ask once, not on every recomposition
                 val vo = viewLifecycleOwner
                 DriftHome(
-                    recent = homeViewModel.getRecentlyPlayedAlbumList(vo),
-                    newReleases = homeViewModel.getRecentlyReleasedAlbums(vo),
-                    added = homeViewModel.getMostRecentlyAddedAlbums(vo),
-                    mostPlayed = homeViewModel.getMostPlayedAlbums(vo),
-                    artists = homeViewModel.getStarredArtistsSample(vo),
-                    discover = homeViewModel.getDiscoverSongSample(vo),
-                    playlists = homeViewModel.getPinnedPlaylists(vo),
+                    recent = remember { homeViewModel.getRecentlyPlayedAlbumList(vo) },
+                    newReleases = remember { homeViewModel.getRecentlyReleasedAlbums(vo) },
+                    added = remember { homeViewModel.getMostRecentlyAddedAlbums(vo) },
+                    mostPlayed = remember { homeViewModel.getMostPlayedAlbums(vo) },
+                    artists = remember { homeViewModel.getStarredArtistsSample(vo) },
+                    discover = remember { homeViewModel.getDiscoverSongSample(vo) },
+                    playlists = remember { homeViewModel.getPinnedPlaylists(vo) },
                     madeForYou = madeForYou.value,
                     missing = missing.value,
                     spotify = spotify.value,
@@ -186,15 +196,27 @@ class DriftHomeFragment : Fragment() {
         peek()
     }
 
-    /** Observes a LiveData once and consumes it as soon as a non-empty list arrives. */
-    private fun <T> once(data: LiveData<List<T>>, block: (List<T>) -> Unit) {
+    /**
+     * Observes a LiveData once: [block] gets the first non-empty list, [onEmpty] runs when the request ends
+     * with nothing. These LiveData start out holding an empty list, so only the first empty value is skipped.
+     */
+    private fun <T> once(data: LiveData<List<T>>, onEmpty: () -> Unit, block: (List<T>) -> Unit) {
         val owner = viewLifecycleOwner
         val obs = object : androidx.lifecycle.Observer<List<T>> {
+            private var initial = true
             override fun onChanged(value: List<T>) {
+                val first = initial
+                initial = false
                 if (value.isNotEmpty()) { data.removeObserver(this); block(value) }
+                else if (!first) { data.removeObserver(this); onEmpty() }
             }
         }
         data.observe(owner, obs)
+    }
+
+    /** Callbacks may fire after the fragment is detached: never requireContext() here. */
+    private fun toast(@StringRes msg: Int, vararg args: Any) {
+        context?.let { android.widget.Toast.makeText(it.applicationContext, it.getString(msg, *args), android.widget.Toast.LENGTH_SHORT).show() }
     }
 
     /** Last requested mix: if the user taps another mix before it arrives, the old one is ignored. */
@@ -210,9 +232,18 @@ class DriftHomeFragment : Fragment() {
         playSongs = { songs, i -> play(songs, i) },
         // New LiveData for each request (the HomeViewModel ones are shared across taps)
         artistMix = { a -> val n = ++mixRequest
-            once(com.eddyizm.tempus.repository.ArtistRepository().getTopSongs(a.name, 10)) { if (n == mixRequest) play(it) } },
+            val nothing: () -> Unit = { if (n == mixRequest) toast(R.string.fixf_mix_empty) }
+            once(com.eddyizm.tempus.repository.ArtistRepository().getTopSongs(a.name, 10),
+                // no top songs (or the request failed): fall back to the artist's instant mix
+                onEmpty = {
+                    if (n == mixRequest) {
+                        if (a.id.isNullOrBlank()) nothing()
+                        else once(com.eddyizm.tempus.repository.ArtistRepository().getInstantMix(a, 20), nothing) { if (n == mixRequest) play(it) }
+                    }
+                }) { if (n == mixRequest) play(it) } },
         radioFrom = { seed -> val n = ++mixRequest
-            once(com.eddyizm.tempus.repository.SongRepository().getInstantMix(seed.id, com.eddyizm.tempus.util.Constants.SeedType.TRACK, 20)) { if (n == mixRequest) play(it) } },
+            once(com.eddyizm.tempus.repository.SongRepository().getInstantMix(seed.id, com.eddyizm.tempus.util.Constants.SeedType.TRACK, 20),
+                onEmpty = { if (n == mixRequest) toast(R.string.fixf_mix_empty) }) { if (n == mixRequest) play(it) } },
         openAlbumList = { key -> nav(R.id.albumListPageFragment, Bundle().apply { putString(key, key) }) },
         openMissing = { nav(R.id.driftMissingFragment, Bundle()) },
         openPlaylists = { nav(R.id.playlistCatalogueFragment, Bundle().apply { putString(Constants.PLAYLIST_ALL, Constants.PLAYLIST_ALL) }) },
@@ -225,7 +256,7 @@ class DriftHomeFragment : Fragment() {
         requestAlbum = { rel ->
             viewLifecycleOwner.lifecycleScope.launch {
                 val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.eddyizm.tempus.helper.DriftMixes.requestAlbum(rel.deezerId) }
-                android.widget.Toast.makeText(requireContext(), if (ok) getString(R.string.drift_home_asked_lidarr, rel.title) else getString(R.string.drift_home_download_failed), android.widget.Toast.LENGTH_SHORT).show()
+                if (ok) toast(R.string.drift_home_asked_lidarr, rel.title) else toast(R.string.drift_home_download_failed)
             }
         },
     )
@@ -252,14 +283,14 @@ class HomeActions(
 
 // ---------------------------------------------------------------- palette
 
-private val Bg get() = DriftColors.bg
+private val Bg get() = DriftPalette.bg
 private val Accent get() = com.eddyizm.tempus.helper.DriftAccent.compose
 private val Cyan = Color(0xFF22D3EE)
 private val Violet = Color(0xFF8B5CF6)
-private val TextHi get() = DriftColors.text
-private val TextLo get() = DriftColors.textLo
-private val Glass get() = DriftColors.glass
-private val GlassBorder get() = DriftColors.border
+private val TextHi get() = DriftPalette.text
+private val TextLo get() = DriftPalette.textLo
+private val Glass get() = DriftPalette.glass
+private val GlassBorder get() = DriftPalette.border
 /** Secondary text over a dark image overlay: stays light in both themes. */
 private val OnImageLo = Color(0xFFA7A7B3)
 
@@ -297,7 +328,9 @@ private fun DriftHome(
     val artistsL = artists.observeAsState(emptyList()).value.orEmpty().filter { it.id !in kidsArtists }
     val discoverL = discover.observeAsState(emptyList()).value.orEmpty().filter { it.albumId !in kidsAlbums && it.artistId !in kidsArtists }
     val playlistsL by playlists.observeAsState(emptyList())
-    var filter by remember { mutableStateOf(Filter.ALL) }
+    var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
+    // missing releases already requested (deezer ids): kept above the lazy rows, whose items come and go
+    val askedReleases = remember { mutableStateListOf<Long>() }
 
     val show = { f: Filter -> filter == Filter.ALL || filter == f }
     val heroCover = recentL.orEmpty().firstOrNull()?.coverArtId ?: discoverL.orEmpty().firstOrNull()?.coverArtId
@@ -306,9 +339,9 @@ private fun DriftHome(
         Aurora(heroCover)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 160.dp),
+            contentPadding = PaddingValues(bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar),
         ) {
-            item {
+            item(key = "top") {
                 Column(Modifier.statusBarsPadding().padding(top = 8.dp)) {
                     TopBar(filter, onFilter = { filter = it }, onAvatar = actions.openSettings,
                         onRecognize = actions.recognize)  // recognition runs on the phone, Undertow only for downloads
@@ -318,37 +351,37 @@ private fun DriftHome(
 
             if (filter == Filter.ALL || filter == Filter.MUSIC) {
                 val shortcuts = buildShortcuts(recentL.orEmpty(), playlistsL.orEmpty())
-                if (shortcuts.isNotEmpty()) item { ShortcutGrid(shortcuts, actions) }
+                if (shortcuts.isNotEmpty()) item(key = "shortcuts") { ShortcutGrid(shortcuts, actions) }
             }
 
-            if (show(Filter.MIX) && madeForYou.isNotEmpty()) item {
+            if (show(Filter.MIX) && madeForYou.isNotEmpty()) item(key = "made_for_you") {
                 Section(stringResource(R.string.drift_home_made_for_you), null, actions.openMixes) {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(madeForYou) { p -> MadeForYouCard(p, madeForYou.indexOf(p)) { actions.openPlaylist(p) } }
+                        itemsIndexed(madeForYou, key = { i, p -> "$i:${p.id}" }) { i, p -> MadeForYouCard(p, i) { actions.openPlaylist(p) } }
                     }
                 }
             }
 
-            if (show(Filter.MIX) && followed.isNotEmpty()) item {
+            if (show(Filter.MIX) && followed.isNotEmpty()) item(key = "followed") {
                 val newCount = followed.count { it.hasNew }
                 Section(stringResource(R.string.drift_group_followed), if (newCount > 0) stringResource(R.string.drift_home_followed_new, newCount) else null, actions.openSpotify) {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(followed.sortedByDescending { it.hasNew }) { f -> SpotifyCard(f.entry, hasNew = f.hasNew) { actions.openSpotifyPlaylist(f.entry) } }
+                        itemsIndexed(followed.sortedByDescending { it.hasNew }, key = { i, f -> "$i:${f.entry.id}" }) { _, f -> SpotifyCard(f.entry, hasNew = f.hasNew) { actions.openSpotifyPlaylist(f.entry) } }
                     }
                 }
             }
 
-            if (show(Filter.MIX) && spotify.isNotEmpty()) item {
+            if (show(Filter.MIX) && spotify.isNotEmpty()) item(key = "charts") {
                 Section(stringResource(R.string.drift_home_charts_playlists), null, actions.openSpotify) {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(spotify.take(12)) { e -> SpotifyCard(e) { actions.openSpotifyPlaylist(e) } }
+                        itemsIndexed(spotify.take(12), key = { i, e -> "$i:${e.id}" }) { _, e -> SpotifyCard(e) { actions.openSpotifyPlaylist(e) } }
                     }
                 }
             }
 
             if (show(Filter.MIX)) {
                 val seed = discoverL.orEmpty().firstOrNull()
-                if (seed != null) item {
+                if (seed != null) item(key = "hero_radio") {
                     HeroRadio(seed) { actions.radioFrom(seed) }
                 }
                 // Favorite artists; if there are none, the artists of recently/most played albums
@@ -358,10 +391,10 @@ private fun DriftHome(
                         .distinctBy { it.artistId }
                         .map { ArtistID3(id = it.artistId, name = it.artist, coverArtId = it.coverArtId) }
                 }
-                if (mixArtists.isNotEmpty()) item {
+                if (mixArtists.isNotEmpty()) item(key = "artist_mixes") {
                     Section(stringResource(R.string.drift_home_your_mixes), null) {
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            items(mixArtists.take(10)) { a -> MixCard(a, mixArtists.indexOf(a)) { actions.artistMix(a) } }
+                            itemsIndexed(mixArtists.take(10), key = { i, a -> "$i:${a.id}" }) { i, a -> MixCard(a, i) { actions.artistMix(a) } }
                         }
                     }
                 }
@@ -370,24 +403,28 @@ private fun DriftHome(
             if (show(Filter.MUSIC)) albumRow(this, R.string.drift_home_recently_played, null, recentL.orEmpty(), actions, Constants.ALBUM_RECENTLY_PLAYED)
             if (show(Filter.NEW)) albumRow(this, R.string.drift_group_releases, null, newL.orEmpty(), actions, Constants.ALBUM_NEW_RELEASES)
             if (show(Filter.NEW)) albumRow(this, R.string.drift_home_recently_added, null, addedL.orEmpty(), actions, Constants.ALBUM_RECENTLY_ADDED)
-            if (show(Filter.NEW) && missing.isNotEmpty()) item {
+            if (show(Filter.NEW) && missing.isNotEmpty()) item(key = "missing_releases") {
                 Section(stringResource(R.string.drift_home_missing_releases), null, actions.openMissing) {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(missing) { rel -> MissingCard(rel, onOpen = { actions.openRemoteAlbum(rel) }) { actions.requestAlbum(rel) } }
+                        itemsIndexed(missing, key = { i, rel -> "$i:${rel.deezerId}" }) { _, rel ->
+                            MissingCard(rel, asked = rel.deezerId in askedReleases, onOpen = { actions.openRemoteAlbum(rel) }) {
+                                askedReleases.add(rel.deezerId); actions.requestAlbum(rel)
+                            }
+                        }
                     }
                 }
             }
             if (show(Filter.MUSIC)) albumRow(this, R.string.drift_home_most_played, null, mostL.orEmpty(), actions, Constants.ALBUM_MOST_PLAYED)
 
-            if (show(Filter.MUSIC) && artistsL.orEmpty().isNotEmpty()) item {
+            if (show(Filter.MUSIC) && artistsL.orEmpty().isNotEmpty()) item(key = "artists") {
                 Section(stringResource(R.string.drift_home_artists_you_love), null) {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        items(artistsL.orEmpty()) { a -> ArtistBubble(a) { actions.openArtist(a) } }
+                        itemsIndexed(artistsL.orEmpty(), key = { i, a -> "$i:${a.id}" }) { _, a -> ArtistBubble(a) { actions.openArtist(a) } }
                     }
                 }
             }
 
-            if (show(Filter.MIX) && discoverL.orEmpty().isNotEmpty()) item {
+            if (show(Filter.MIX) && discoverL.orEmpty().isNotEmpty()) item(key = "rediscover") {
                 Section(stringResource(R.string.drift_home_rediscover), null) {
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         discoverL.orEmpty().take(6).forEachIndexed { i, s ->
@@ -415,10 +452,10 @@ private fun buildShortcuts(recent: List<AlbumID3>, playlists: List<Playlist>): L
 
 private fun albumRow(scope: androidx.compose.foundation.lazy.LazyListScope, @StringRes title: Int, subtitle: String?, albums: List<AlbumID3>, actions: HomeActions, moreKey: String? = null) {
     if (albums.isEmpty()) return
-    scope.item {
+    scope.item(key = "albums:$title") {
         Section(stringResource(title), subtitle, moreKey?.let { k -> { actions.openAlbumList(k) } }) {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(albums) { a -> AlbumCard(a) { actions.openAlbum(a) } }
+                itemsIndexed(albums, key = { i, a -> "$i:${a.id}" }) { _, a -> AlbumCard(a) { actions.openAlbum(a) } }
             }
         }
     }
@@ -461,10 +498,12 @@ private fun TopBar(filter: Filter, onFilter: (Filter) -> Unit, onAvatar: () -> U
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val settingsLabel = stringResource(R.string.lite_settings)
         Box(
-            Modifier.size(36.dp).clip(CircleShape)
+            Modifier.minimumInteractiveComponentSize().size(36.dp).clip(CircleShape)
                 .background(Brush.linearGradient(listOf(Accent, Cyan, Violet)))
-                .clickable(onClick = onAvatar),
+                .clickable(role = Role.Button, onClick = onAvatar)
+                .clearAndSetSemantics { contentDescription = settingsLabel },
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.size(32.dp).clip(CircleShape).background(Bg), contentAlignment = Alignment.Center) {
@@ -479,7 +518,7 @@ private fun TopBar(filter: Filter, onFilter: (Filter) -> Unit, onAvatar: () -> U
                     Modifier.clip(RoundedCornerShape(50))
                         .background(if (sel) Accent else Glass)
                         .border(1.dp, if (sel) Color.Transparent else GlassBorder, RoundedCornerShape(50))
-                        .clickable { onFilter(if (sel && f != Filter.ALL) Filter.ALL else f) }
+                        .selectable(selected = sel, role = Role.Tab) { onFilter(if (sel && f != Filter.ALL) Filter.ALL else f) }
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
                     Text(stringResource(f.label), color = if (sel) Color.Black else TextHi, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -540,7 +579,9 @@ private fun ShortcutGrid(items: List<Shortcut>, actions: HomeActions) {
 @Composable
 private fun HeroRadio(seed: Child, onPlay: () -> Unit) {
     val t = rememberInfiniteTransition(label = "glow")
-    val glow by t.animateFloat(0.35f, 0.8f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "g")
+    // read only in the layer block below: the pulse must not recompose the card on every frame
+    val glow = t.animateFloat(0.35f, 0.8f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "g")
+    val glowColor = Accent
     Box(
         Modifier.padding(start = 16.dp, end = 16.dp, top = 28.dp).fillMaxWidth().height(190.dp)
             .clip(RoundedCornerShape(20.dp))
@@ -561,8 +602,14 @@ private fun HeroRadio(seed: Child, onPlay: () -> Unit) {
         }
         Box(
             Modifier.align(Alignment.BottomEnd).padding(18.dp).size(56.dp)
-                .shadow(24.dp * glow, CircleShape, ambientColor = Accent, spotColor = Accent)
-                .clip(CircleShape).background(Accent),
+                .graphicsLayer {
+                    shadowElevation = 24.dp.toPx() * glow.value
+                    shape = CircleShape
+                    clip = true
+                    ambientShadowColor = glowColor
+                    spotShadowColor = glowColor
+                }
+                .background(Accent),
             contentAlignment = Alignment.Center,
         ) { PlayGlyph(Color.Black) }
     }
@@ -600,9 +647,9 @@ private fun Section(title: String, subtitle: String?, onMore: (() -> Unit)? = nu
 @kotlin.OptIn(ExperimentalGlideComposeApi::class)
 @Composable
 private fun Cover(id: String?, modifier: Modifier) {
-    Box(modifier.background(DriftColors.card)) {
+    Box(modifier.background(DriftPalette.card)) {
         // shown until (or instead of) the cover: empty playlists have none
-        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(com.eddyizm.tempus.R.drawable.ds_note), null, tint = DriftColors.textLo,
+        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(com.eddyizm.tempus.R.drawable.ds_note), null, tint = DriftPalette.textLo,
             modifier = Modifier.align(Alignment.Center).fillMaxSize(0.35f))
         if (id != null) GlideImage(
             model = CustomGlideRequest.createUrl(id, 300),
@@ -626,7 +673,8 @@ private fun AlbumCard(a: AlbumID3, onClick: () -> Unit) {
     }
 }
 
-private val mixColors = listOf(Accent, Cyan, Violet, Color(0xFFF59E0B), Color(0xFFF43F5E), Color(0xFF3B82F6))
+// computed at use: the accent can change while the app is running
+private val mixColors get() = listOf(Accent, Cyan, Violet, Color(0xFFF59E0B), Color(0xFFF43F5E), Color(0xFF3B82F6))
 
 @Composable
 private fun MixCard(a: ArtistID3, index: Int, onClick: () -> Unit) {
@@ -635,9 +683,12 @@ private fun MixCard(a: ArtistID3, index: Int, onClick: () -> Unit) {
         Box(Modifier.size(156.dp).clip(RoundedCornerShape(10.dp))) {
             Cover(a.coverArtId, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, c.copy(alpha = .85f)))))
+            // dark scrim under the label: white on the cyan/amber end of the gradient alone is about 2:1
+            Box(Modifier.fillMaxWidth().height(64.dp).align(Alignment.BottomCenter)
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.4f to Color(0x80000000), 1f to Color(0x80000000))))
             Box(Modifier.fillMaxWidth().height(4.dp).align(Alignment.BottomCenter).background(c))
             Text(
-                "Mix", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold,
+                stringResource(R.string.fixf_mix), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.align(Alignment.BottomStart).padding(10.dp),
             )
         }
@@ -699,18 +750,23 @@ private fun PlayGlyphSmall(modifier: Modifier) {
 
 @kotlin.OptIn(ExperimentalGlideComposeApi::class)
 @Composable
-private fun MissingCard(rel: com.eddyizm.tempus.helper.DriftMixes.MissingRelease, onOpen: () -> Unit, onDownload: () -> Unit) {
-    var asked by remember { mutableStateOf(false) }
+private fun MissingCard(rel: com.eddyizm.tempus.helper.DriftMixes.MissingRelease, asked: Boolean, onOpen: () -> Unit, onDownload: () -> Unit) {
     Column(Modifier.width(148.dp).clickable(onClick = onOpen)) {
-        Box(Modifier.size(148.dp).clip(RoundedCornerShape(8.dp)).background(DriftColors.card)) {
+        Box(Modifier.size(148.dp).clip(RoundedCornerShape(8.dp)).background(DriftPalette.card)) {
             if (rel.cover != null) GlideImage(rel.cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            // the 48 dp target grows towards the inside of the cover, the chip stays in its corner
             Box(
-                Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(50))
-                    .background(if (asked) Accent else Color(0xE6000000))
-                    .border(1.dp, Accent, RoundedCornerShape(50))
-                    .clickable(enabled = !asked) { asked = true; onDownload() }
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            ) { Text(stringResource(if (asked) R.string.drift_home_requested else R.string.lite_download), color = if (asked) Color.Black else Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                Modifier.align(Alignment.BottomEnd).sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(12.dp))
+                    .clickable(enabled = !asked, role = Role.Button, onClick = onDownload),
+                contentAlignment = Alignment.BottomEnd,
+            ) {
+                Box(
+                    Modifier.padding(6.dp).clip(RoundedCornerShape(50))
+                        .background(if (asked) Accent else Color(0xE6000000))
+                        .border(1.dp, Accent, RoundedCornerShape(50))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) { Text(stringResource(if (asked) R.string.drift_home_requested else R.string.lite_download), color = if (asked) Color.Black else Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            }
         }
         Spacer(Modifier.height(8.dp))
         Text(rel.title, color = TextHi, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

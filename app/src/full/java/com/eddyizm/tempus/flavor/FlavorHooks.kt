@@ -22,6 +22,8 @@ object FlavorHooks {
     @JvmStatic fun isPhoneTrackLiked(id: String): Boolean = false
     @JvmStatic fun setPhoneTrackLiked(id: String, liked: Boolean) = Unit
     @JvmStatic fun speakerUrl(id: String): String? = null
+    /** Drift streams from the server: nothing to stop. */
+    @JvmStatic fun stopSpeakerServer() {}
     @JvmStatic fun mediaSource(item: MediaItem): MediaSource? = null
     @JvmStatic fun fetchLyrics(id: String, title: String?, artist: String?, duration: Int): String? = null
     @JvmStatic fun prefetchNext(player: Player) = Unit

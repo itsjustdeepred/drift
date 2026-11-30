@@ -7,6 +7,7 @@ import time
 import uuid
 from glob import escape as glob_escape
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 
@@ -22,10 +23,30 @@ def usable() -> bool:
     return s.enabled and bool(s.url) and bool(s.api_key)
 
 
+_running = 0
+_slot_free: asyncio.Condition | None = None
+
+
 async def fetch(meta: dict, job: dict | None = None) -> Path | None:
-    s = config.get().downloads.slskd
+    """Search + transfer, at most downloads.slskd.max_concurrent at a time (the others wait their turn)."""
+    global _running, _slot_free
     if not usable():
         return None
+    if _slot_free is None:
+        _slot_free = asyncio.Condition()
+    async with _slot_free:
+        await _slot_free.wait_for(lambda: _running < config.get().downloads.slskd.max_concurrent)
+        _running += 1
+    try:
+        return await _fetch(meta, job)
+    finally:
+        _running -= 1
+        async with _slot_free:
+            _slot_free.notify_all()
+
+
+async def _fetch(meta: dict, job: dict | None) -> Path | None:
+    s = config.get().downloads.slskd
     async with httpx.AsyncClient(base_url=f"{s.url.rstrip('/')}/api/v0", headers={"X-API-Key": s.api_key}, timeout=30) as c:
         sid = str(uuid.uuid4())
         r = await c.post("/searches", json={"id": sid, "searchText": f"{meta['artist']} {meta['title']}",
@@ -38,6 +59,14 @@ async def fetch(meta: dict, job: dict | None = None) -> Path | None:
                 await c.delete(f"/searches/{sid}")
             except httpx.HTTPError:
                 pass
+
+
+def local_path(downloads: Path, remote: str) -> Path | None:
+    """Where slskd normally saves a remote file (<downloads>/<last folder>/<name>), or None without a folder."""
+    parts = [p for p in remote.replace("\\", "/").split("/") if p]
+    if len(parts) < 2 or parts[-2] in (".", "..") or parts[-1] in (".", ".."):
+        return None
+    return downloads / parts[-2] / parts[-1]
 
 
 async def _search_and_get(c: httpx.AsyncClient, sid: str, meta: dict, job: dict | None) -> Path | None:
@@ -78,14 +107,15 @@ async def _search_and_get(c: httpx.AsyncClient, sid: str, meta: dict, job: dict 
 
     _, user, f = best
     downloads = Path(s.downloads_dir)
-    r = await c.post(f"/transfers/downloads/{user}", json=[{"filename": f["filename"], "size": f["size"]}])
+    user_path = quote(user, safe="")    # usernames may contain "/", "?", "#" or spaces
+    r = await c.post(f"/transfers/downloads/{user_path}", json=[{"filename": f["filename"], "size": f["size"]}])
     r.raise_for_status()
     deadline = time.time() + s.transfer_timeout * 60
     xfer_id = None
     ext = f["filename"].rsplit(".", 1)[-1].upper()
     while time.time() < deadline:
         await asyncio.sleep(5)
-        d = (await c.get(f"/transfers/downloads/{user}")).json()
+        d = (await c.get(f"/transfers/downloads/{user_path}")).json()
         for dr in d.get("directories", []):
             for x in dr.get("files", []):
                 if x["filename"] != f["filename"]:
@@ -100,13 +130,16 @@ async def _search_and_get(c: httpx.AsyncClient, sid: str, meta: dict, job: dict 
                 elif "Queued" in st:
                     progress(job, None, f"Soulseek: queued by the remote user for the {ext}", code="slskd_queued_remote")
                 if "Succeeded" in st:
-                    parts = f["filename"].replace("\\", "/").split("/")
-                    local = downloads / parts[-2] / parts[-1]
-                    if local.exists():
+                    # a file shared from the root has no folder: only the search below can find it
+                    local = local_path(downloads, f["filename"])
+                    if local is not None and local.exists():
                         return local
+                    name = f["filename"].replace("\\", "/").rsplit("/", 1)[-1]
+                    if not name:
+                        return None
                     # folder renamed by slskd: accept only a file with the same name AND the same size
-                    hits = [h for h in await asyncio.to_thread(lambda: list(downloads.rglob(glob_escape(parts[-1]))))
-                            if h.stat().st_size == f["size"]]
+                    hits = [h for h in await asyncio.to_thread(lambda: list(downloads.rglob(glob_escape(name))))
+                            if h.is_file() and h.stat().st_size == f["size"]]
                     return hits[0] if hits else None
                 if any(k in st for k in ("Errored", "Rejected", "Cancelled", "TimedOut", "Failed")):
                     log.info("slskd %s: %s", user, st)
@@ -114,7 +147,7 @@ async def _search_and_get(c: httpx.AsyncClient, sid: str, meta: dict, job: dict 
     log.info("slskd: timeout for %s", f["filename"])
     if xfer_id:  # no leftovers in the downloads folder that finish later
         try:
-            await c.delete(f"/transfers/downloads/{user}/{xfer_id}", params={"remove": "true"})
+            await c.delete(f"/transfers/downloads/{user_path}/{xfer_id}", params={"remove": "true"})
         except httpx.HTTPError:
             pass
     return None

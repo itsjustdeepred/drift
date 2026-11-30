@@ -8,6 +8,7 @@ import logging
 import threading
 import time
 import uuid
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 from fastapi import HTTPException
@@ -132,16 +133,57 @@ async def entries(country: str | None, group: str | None = None, provider: str |
     return out
 
 
+SHORT_LINK_HOSTS = ("link.deezer.com", "deezer.page.link")
+
+
+def _https_host(url: str) -> str | None:
+    """Lowercase hostname of a plain https URL (no credentials, default port), else None."""
+    try:
+        u = urlsplit(url)
+        if u.scheme != "https" or u.username or u.password or u.port not in (None, 443):
+            return None
+        return (u.hostname or "").lower().rstrip(".") or None
+    except ValueError:
+        return None
+
+
+def is_short_link(url: str) -> bool:
+    return _https_host(url) in SHORT_LINK_HOSTS
+
+
+def is_deezer_url(url: str) -> bool:
+    h = _https_host(url)
+    return bool(h) and (h == "deezer.com" or h.endswith(".deezer.com"))
+
+
+async def _resolve_short_link(url: str) -> str:
+    """Follow a Deezer short link by hand: every hop must stay on a Deezer host, nothing else is fetched."""
+    try:
+        async with httpx.AsyncClient(timeout=10, follow_redirects=False) as c:
+            for _ in range(5):
+                if not is_short_link(url):
+                    try:
+                        parse_ref(url)
+                        return url              # reached the playlist page: no need to fetch it
+                    except ValueError:
+                        pass
+                r = await c.get(url)
+                if not r.is_redirect or not r.headers.get("location"):
+                    return url
+                nxt = urljoin(url, r.headers["location"])
+                if not (is_short_link(nxt) or is_deezer_url(nxt)):
+                    raise HTTPException(400, "the Deezer link does not lead to deezer.com")
+                url = nxt
+    except httpx.HTTPError as e:
+        raise HTTPException(400, f"could not resolve the Deezer link: {e}") from None
+    return url
+
+
 async def resolve_input(s: str) -> str:
     """Pasted URL or reference -> canonical ref; follows Deezer short links."""
     s = (s or "").strip()
-    if "link.deezer.com" in s or "deezer.page.link" in s:
-        try:
-            async with httpx.AsyncClient(timeout=10, follow_redirects=True) as c:
-                r = await c.get(s)
-            s = str(r.url)
-        except httpx.HTTPError as e:
-            raise HTTPException(400, f"could not resolve the Deezer link: {e}") from None
+    if is_short_link(s):
+        s = await _resolve_short_link(s)
     try:
         return parse_ref(s)
     except ValueError as e:
@@ -224,6 +266,11 @@ def view(st: dict) -> dict:
         if job:
             state_ = {"upgrading": "done"}.get(job["state"], job["state"])
             pct = 100.0 if state_ in ("done", "failed") else (job.get("progress") or 0.0)
+            if state_ in ("done", "failed"):
+                st.setdefault("final", {})[i] = state_
+        elif ref not in ("waiting", "searching", "not_found"):
+            # a finished job already pruned from memory: last state seen, else assume it went well
+            state_, pct = st.get("final", {}).get(i, "done"), 100.0
         else:
             state_ = ref  # waiting / searching / not_found
             pct = 100.0 if ref == "not_found" else 0.0
@@ -231,7 +278,7 @@ def view(st: dict) -> dict:
         tracks.append({"index": i, "state": state_, "progress": round(pct, 1)})
     n = len(tracks)
     active = st["running"] or any(t["state"] in ("waiting", "searching", "queued", "downloading") for t in tracks)
-    return {k: v for k, v in st.items() if k != "items"} | {
+    return {k: v for k, v in st.items() if k not in ("items", "final")} | {
         "active": active, "progress": round(total / n, 1) if n else 0.0, "tracks": tracks,
         "downloaded": sum(1 for t in tracks if t["state"] == "done"),
         "failed": sum(1 for t in tracks if t["state"] in ("failed", "not_found"))}

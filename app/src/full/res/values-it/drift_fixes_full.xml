@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fixf_mix">Mix</string>
+    <string name="fixf_mix_empty">Nessun brano trovato per questo mix</string>
+    <string name="fixf_player_not_ready">Il player non è ancora pronto: riprova tra un attimo</string>
+    <string name="fixf_search_library_failed">Non riesco a cercare in libreria: controlla la connessione e riprova</string>
+    <string name="fixf_list_load_failed">Non riesco a caricare questo elenco: controlla la connessione e riprova</string>
+    <string name="fixf_what_missing_releases">le uscite che ti mancano</string>
+    <string name="fixf_playlist">Playlist</string>
+    <string name="fixf_explicit_badge">E</string>
+    <string name="fixf_type_single">Singolo</string>
+    <string name="fixf_type_ep">EP</string>
+    <string name="fixf_type_compilation">Raccolta</string>
+    <string name="fixf_cd_download_in_progress">Download in corso</string>
+    <string name="fixf_cd_download_done">Scaricato</string>
+    <string name="fixf_cd_download_failed">Download non riuscito</string>
+</resources>

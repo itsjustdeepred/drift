@@ -1,6 +1,6 @@
 package com.eddyizm.tempus.ui.fragment
 
-import com.eddyizm.tempus.ui.components.DriftColors
+import com.eddyizm.tempus.ui.components.DriftPalette
 import android.Manifest
 import android.content.ComponentName
 import android.content.Context
@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,10 +43,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.focus.onFocusChanged
 import com.eddyizm.tempus.helper.SearchSuggest
 import com.eddyizm.tempus.ui.components.SearchSuggestionRow
+import com.eddyizm.tempus.ui.components.DriftErrorNote
+import com.eddyizm.tempus.ui.components.DriftGlyphButton
+import com.eddyizm.tempus.ui.components.driftRecordTypeLabel
 import kotlinx.coroutines.async
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,6 +77,9 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.text.TextStyle
@@ -100,6 +108,7 @@ import com.eddyizm.tempus.ui.activity.MainActivity
 import com.eddyizm.tempus.util.Constants
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.gson.JsonParser
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -120,11 +129,19 @@ class DriftSearchFragment : Fragment() {
 
     private var browser: ListenableFuture<MediaBrowser>? = null
 
+    // Requested downloads (deezerId -> job): held by the fragment so they survive the view being recreated
+    private val jobs = mutableStateMapOf<Long, Job>()
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent { SearchScreen(actions) }
+            setContent { SearchScreen(actions, jobs) }
         }
+
+    /** Callbacks may fire after the fragment is detached: never requireContext() here. */
+    private fun toast(msg: String) {
+        context?.applicationContext?.let { Toast.makeText(it, msg, Toast.LENGTH_SHORT).show() }
+    }
 
     override fun onStart() {
         super.onStart()
@@ -163,12 +180,14 @@ class DriftSearchFragment : Fragment() {
                 })
             },
             play = { songs, i ->
-                browser?.let { b ->
+                val b = browser
+                if (b == null) context?.let { toast(it.getString(R.string.fixf_player_not_ready)) }
+                else {
                     MediaManager.startQueue(b, songs, i)
                     (activity as? MainActivity)?.setBottomSheetInPeek(true)
                 }
             },
-            toast = { Toast.makeText(requireContext(), it, Toast.LENGTH_SHORT).show() },
+            toast = { toast(it) },
             openRemoteAlbum = { id, t, a, c -> nav(R.id.driftRemoteAlbumFragment, DriftRemoteAlbumFragment.args(id, t, a, c)) },
             enqueue = { song -> browser?.let { b -> MediaManager.enqueue(b, song, false) } },
             hasMic = { ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
@@ -255,13 +274,27 @@ private object Sidecar {
     )
 }
 
+private val NORM_MARKS = Regex("\\p{M}+")
+private val NORM_FEAT = Regex("\\((feat|ft|with)[^)]*\\)|\\[[^]]*]")
+private val NORM_SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
+
+/** Comparison key: no accents, no "(feat. …)", letters and digits of any script. */
 private fun norm(s: String?): String =
-    Normalizer.normalize(s ?: "", Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase()
-        .replace(Regex("\\((feat|ft|with)[^)]*\\)|\\[[^]]*]"), " ")
-        .replace(Regex("[^a-z0-9]+"), " ").trim()
+    Normalizer.normalize(s ?: "", Normalizer.Form.NFD).replace(NORM_MARKS, "").lowercase()
+        .replace(NORM_FEAT, " ")
+        .replace(NORM_SEPARATORS, " ").trim()
+
+/** Title+artist key of a track; null when the title leaves nothing to compare (never match on an empty key). */
+private fun trackKey(title: String?, artist: String?): String? =
+    norm(title).takeIf { it.isNotEmpty() }?.let { it + "|" + norm(artist) }
+
+/** runCatching for suspending work: cancellation is rethrown, never turned into a failure. */
+private inline fun <T> catching(block: () -> T): Result<T> =
+    try { Result.success(block()) } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
 
 private fun libSearch(q: String): LibResult {
     val r = App.getSubsonicClientInstance(false).searchingClient.search3(q, 20, 0, 12, 0, 8, 0).execute()
+    if (!r.isSuccessful) error("HTTP ${r.code()}")
     val s = r.body()?.subsonicResponse?.searchResult3
     return LibResult(s?.artists.orEmpty(), s?.albums.orEmpty(), s?.songs.orEmpty())
 }
@@ -284,10 +317,10 @@ private fun libGenres(): List<Genre> {
 
 // ------------------------------------------------------------------ ui
 
-private val SBg get() = DriftColors.bg
+private val SBg get() = DriftPalette.bg
 private val SAccent get() = com.eddyizm.tempus.helper.DriftAccent.compose
-private val SHi get() = DriftColors.text
-private val SLo get() = DriftColors.textLo
+private val SHi get() = DriftPalette.text
+private val SLo get() = DriftPalette.textLo
 private val genreColors = listOf(
     0xFFE13300, 0xFF1E3264, 0xFF8D67AB, 0xFF148A08, 0xFFBA5D07, 0xFF503750, 0xFF0D73EC, 0xFFE8115B,
     0xFF27856A, 0xFF8C1932, 0xFF477D95, 0xFFAF2896, 0xFF509BF5, 0xFF7358FF, 0xFFD84000, 0xFF283EA8,
@@ -297,14 +330,14 @@ private fun active(state: String) = state in setOf("queued", "searching", "downl
 
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SearchScreen(actions: SearchActions) {
+private fun SearchScreen(actions: SearchActions, jobs: MutableMap<Long, Job>) {
     var query by rememberSaveable { mutableStateOf("") }
     var genres by remember { mutableStateOf<List<Genre>>(emptyList()) }
     var lib by remember { mutableStateOf<LibResult?>(null) }
+    var libError by remember { mutableStateOf(false) }
     var remoteTracks by remember { mutableStateOf<List<RemoteTrack>>(emptyList()) }
     var remoteAlbums by remember { mutableStateOf<List<RemoteAlbum>>(emptyList()) }
     var remoteError by remember { mutableStateOf<String?>(null) }
-    val jobs = remember { mutableStateMapOf<Long, Job>() }   // deezerId -> job
     var sheetFor by remember { mutableStateOf<RemoteTrack?>(null) }
     var refreshTick by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -322,29 +355,45 @@ private fun SearchScreen(actions: SearchActions) {
         val recent = SearchSuggest.recentFor(q)
         suggestions = recent + suggestions.filter { it.kind != SearchSuggest.Kind.RECENT && SearchSuggest.matches(q, it.query) }
         delay(150)
-        var local = emptyList<SearchSuggest.S>()
         val online = async(Dispatchers.IO) { SearchSuggest.online(q) }
-        local = runCatching { withContext(Dispatchers.IO) { serverSuggestions(q) } }.getOrDefault(emptyList())
+        val local = catching { withContext(Dispatchers.IO) { serverSuggestions(q) } }.getOrDefault(emptyList())
+        if (query.trim() != q) return@LaunchedEffect
         suggestions = SearchSuggest.merge(recent, local, emptyList(), typed = q)
-        suggestions = SearchSuggest.merge(recent, local, online.await(), typed = q)
+        val remote = online.await()
+        if (query.trim() != q) return@LaunchedEffect
+        suggestions = SearchSuggest.merge(recent, local, remote, typed = q)
     }
     fun used(q: String = query) { SearchSuggest.remember(q) }
 
     LaunchedEffect(Unit) {
-        genres = runCatching { withContext(Dispatchers.IO) { libGenres() } }.getOrDefault(emptyList())
+        genres = catching { withContext(Dispatchers.IO) { libGenres() } }.getOrDefault(emptyList())
     }
 
     LaunchedEffect(query, refreshTick) {
         val q = query.trim()
-        if (q.length < 2) { lib = null; remoteTracks = emptyList(); remoteAlbums = emptyList(); remoteError = null; return@LaunchedEffect }
+        if (q.length < 2) { lib = null; libError = false; remoteTracks = emptyList(); remoteAlbums = emptyList(); remoteError = null; return@LaunchedEffect }
         delay(350)
+        // a cancelled search never gets here (cancellation is rethrown); the query check covers late results
         launch {
-            lib = runCatching { withContext(Dispatchers.IO) { libSearch(q) } }.getOrNull()
+            val r = catching { withContext(Dispatchers.IO) { libSearch(q) } }
+            if (query.trim() != q) return@launch
+            lib = r.getOrNull(); libError = r.isFailure
         }
         if (Sidecar.enabled) launch {
-            runCatching { withContext(Dispatchers.IO) { Sidecar.search(q) } }
-                .onSuccess { (t, a) -> remoteTracks = t; remoteAlbums = a; remoteError = null }
-                .onFailure { remoteError = withContext(Dispatchers.IO) { com.eddyizm.tempus.helper.Undertow.diagnose(com.eddyizm.tempus.R.string.drift_what_download_results) } }
+            val r = catching { withContext(Dispatchers.IO) { Sidecar.search(q) } }
+            if (query.trim() != q) return@launch
+            r.onSuccess { (t, a) -> remoteTracks = t; remoteAlbums = a; remoteError = null }
+                .onFailure {
+                    val why = withContext(Dispatchers.IO) { com.eddyizm.tempus.helper.Undertow.diagnose(com.eddyizm.tempus.R.string.drift_what_download_results) }
+                    if (query.trim() == q) remoteError = why
+                }
+        }
+    }
+
+    // downloads still running on the server when the screen opens (also after the app was closed) show their progress again
+    LaunchedEffect(Unit) {
+        if (Sidecar.enabled) catching { withContext(Dispatchers.IO) { Sidecar.jobs() } }.onSuccess { all ->
+            all.filter { active(it.state) && it.deezerId != 0L }.groupBy { it.deezerId }.forEach { (k, v) -> if (k !in jobs) jobs[k] = v.first() }
         }
     }
 
@@ -354,7 +403,7 @@ private fun SearchScreen(actions: SearchActions) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
         while (jobs.values.any { active(it.state) }) {
             delay(3000)
-            runCatching { withContext(Dispatchers.IO) { Sidecar.jobs() } }.onSuccess { all ->
+            catching { withContext(Dispatchers.IO) { Sidecar.jobs() } }.onSuccess { all ->
                 val mine = jobs.keys.toSet()
                 all.filter { it.deezerId in mine }.groupBy { it.deezerId }.forEach { (k, v) ->
                     val newest = v.first()
@@ -372,21 +421,28 @@ private fun SearchScreen(actions: SearchActions) {
 
     fun startDownload(mode: String, id: Long, key: Long = id) {
         scope.launch {
-            runCatching { withContext(Dispatchers.IO) { Sidecar.download(mode, id) } }
+            // leaving the screen cancels the request: that is not an error to report
+            catching { withContext(Dispatchers.IO) { Sidecar.download(mode, id) } }
                 .onSuccess { jobs[key] = it; actions.toast(ctx.getString(if (mode == "album") R.string.drift_search_album_requested else R.string.lite_download_started)) }
                 .onFailure { actions.toast(ctx.getString(R.string.drift_error_detail, it.message.orEmpty())) }
         }
     }
 
     // remote songs already in the library -> hidden
-    val libKeys = lib?.songs.orEmpty().map { norm(it.title) + "|" + norm(it.artist) }.toSet()
-    val missing = remoteTracks.filter { norm(it.title) + "|" + norm(it.artist) !in libKeys }
-        .distinctBy { norm(it.title) + "|" + norm(it.artist) }
-    val libAlbumKeys = lib?.albums.orEmpty().map { norm(it.name) }.toSet()
-    val missingAlbums = remoteAlbums.filter { norm(it.title) !in libAlbumKeys }
+    val missing = remember(lib, remoteTracks) {
+        val libKeys = lib?.songs.orEmpty().mapNotNull { trackKey(it.title, it.artist) }.toSet()
+        remoteTracks.map { it to trackKey(it.title, it.artist) }
+            .filter { (_, k) -> k == null || k !in libKeys }
+            .distinctBy { (t, k) -> k ?: "id:${t.id}" }
+            .map { it.first }
+    }
+    val missingAlbums = remember(lib, remoteAlbums) {
+        val libAlbumKeys = lib?.albums.orEmpty().map { norm(it.name) }.filter { it.isNotEmpty() }.toSet()
+        remoteAlbums.filter { norm(it.title).let { k -> k.isEmpty() || k !in libAlbumKeys } }
+    }
 
     Box(Modifier.fillMaxSize().background(SBg)) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 180.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar)) {
             item {
                 Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp)) {
                     Text(stringResource(R.string.lite_search), color = SHi, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold,
@@ -453,6 +509,9 @@ private fun SearchScreen(actions: SearchActions) {
                         }
                     }
                 }
+                if (libError) item(key = "lib_error") {
+                    DriftErrorNote(stringResource(R.string.fixf_search_library_failed)) { refreshTick++ }
+                }
                 if (l != null && l.artists.isEmpty() && l.songs.isEmpty() && l.albums.isEmpty()) item {
                     Text(stringResource(R.string.drift_search_nothing_in_library, query.trim()), color = SLo, fontSize = 14.sp,
                         modifier = Modifier.padding(16.dp))
@@ -479,8 +538,12 @@ private fun SearchScreen(actions: SearchActions) {
                         bar = job?.takeIf { active(it.state) }?.let { j -> { com.eddyizm.tempus.ui.components.DriftDownloadBar(j.progress) } },
                         trailing = {
                             if (job == null) DownloadPill { sheetFor = t }
-                            else if (active(job.state)) Text("…", color = SAccent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                            else if (job.state == "done") Text("✓", color = SAccent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            else if (active(job.state)) stringResource(R.string.fixf_cd_download_in_progress).let { cd ->
+                                Text("…", color = SAccent, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics { contentDescription = cd })
+                            }
+                            else if (job.state == "done") stringResource(R.string.fixf_cd_download_done).let { cd ->
+                                Text("✓", color = SAccent, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics { contentDescription = cd })
+                            }
                             else DownloadPill { sheetFor = t }
                         },
                         onClick = { used(); if (job == null) sheetFor = t },
@@ -494,14 +557,22 @@ private fun SearchScreen(actions: SearchActions) {
                             Column(Modifier.width(140.dp).clickable { used(); actions.openRemoteAlbum(a.id, a.title, a.artist, a.cover) }) {
                                 Box {
                                     RemoteCover(a.cover, Modifier.size(140.dp).clip(RoundedCornerShape(6.dp)))
-                                    Box(Modifier.align(Alignment.BottomEnd).padding(6.dp)) {
+                                    Box(Modifier.align(Alignment.BottomEnd)) {
                                         if (job == null) DownloadPill(small = true) { startDownload("album", a.id) }
-                                        else Text(if (job.state == "failed") "!" else "✓", color = SAccent, fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.clip(CircleShape).background(Color(0xCC000000)).padding(horizontal = 8.dp, vertical = 2.dp))
+                                        else {
+                                            val cd = stringResource(when {
+                                                job.state == "failed" -> R.string.fixf_cd_download_failed
+                                                active(job.state) -> R.string.fixf_cd_download_in_progress
+                                                else -> R.string.fixf_cd_download_done
+                                            })
+                                            Text(if (job.state == "failed") "!" else "✓", color = SAccent, fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(6.dp).clip(CircleShape).background(Color(0xCC000000)).padding(horizontal = 8.dp, vertical = 2.dp)
+                                                    .clearAndSetSemantics { contentDescription = cd })
+                                        }
                                     }
                                 }
                                 Text(a.title, color = SHi, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                                Text(listOfNotNull(a.artist, a.type?.replaceFirstChar { it.uppercase() }, pluralStringResource(R.plurals.lite_tracks, a.tracks, a.tracks)).joinToString(" · "),
+                                Text(listOfNotNull(a.artist, driftRecordTypeLabel(a.type), pluralStringResource(R.plurals.lite_tracks, a.tracks, a.tracks)).joinToString(" · "),
                                     color = SLo, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 job?.let { Text(statusText(ctx, it), color = SAccent, fontSize = 11.sp, maxLines = 2) }
                                 job?.takeIf { active(it.state) }?.let { com.eddyizm.tempus.ui.components.DriftDownloadBar(it.progress) }
@@ -520,7 +591,7 @@ private fun SearchScreen(actions: SearchActions) {
     ))
 
     sheetFor?.let { t ->
-        ModalBottomSheet(onDismissRequest = { sheetFor = null }, containerColor = DriftColors.sheet) {
+        ModalBottomSheet(onDismissRequest = { sheetFor = null }, containerColor = DriftPalette.sheet) {
             Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RemoteCover(t.cover, Modifier.size(56.dp).clip(RoundedCornerShape(4.dp)))
@@ -559,24 +630,24 @@ private fun SearchField(value: String, onChange: (String) -> Unit, onClear: () -
     var tfv by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))) }
     if (tfv.text != value) tfv = androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))
     Row(
-        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(8.dp)).background(if (DriftColors.dark) Color.White else DriftColors.cardHi).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(8.dp)).background(DriftPalette.cardHi).border(1.dp, DriftPalette.border, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Image(painterResource(R.drawable.ic_search), null, colorFilter = ColorFilter.tint(Color(0xFF121212)), modifier = Modifier.size(24.dp))
+        Image(painterResource(R.drawable.ic_search), null, colorFilter = ColorFilter.tint(DriftPalette.text), modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text(stringResource(R.string.drift_search_hint), color = Color(0xFF535353), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            if (value.isEmpty()) Text(stringResource(R.string.drift_search_hint), color = DriftPalette.textLo, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             BasicTextField(
                 value = tfv, onValueChange = { tfv = it; if (it.text != value) onChange(it.text) }, singleLine = true,
-                textStyle = TextStyle(color = Color(0xFF121212), fontSize = 16.sp, fontWeight = FontWeight.Medium),
+                textStyle = TextStyle(color = DriftPalette.text, fontSize = 16.sp, fontWeight = FontWeight.Medium),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch() }),
-                cursorBrush = SolidColor(Color(0xFF121212)), modifier = Modifier.fillMaxWidth().onFocusChanged { onFocus(it.isFocused) },
+                cursorBrush = SolidColor(DriftPalette.text), modifier = Modifier.fillMaxWidth().onFocusChanged { onFocus(it.isFocused) },
             )
         }
-        if (value.isNotEmpty()) Text("✕", color = Color(0xFF121212), fontSize = 18.sp, modifier = Modifier.clickable(onClick = onClear).padding(6.dp))
+        if (value.isNotEmpty()) DriftGlyphButton("✕", stringResource(R.string.lite_clear), DriftPalette.text, 18.sp, onClick = onClear)
         // Drift: microphone to recognize the song playing nearby
-        else if (onMic != null) RecognizeMicButton(Color(0xFF121212), onMic)
+        else if (onMic != null) RecognizeMicButton(DriftPalette.text, onMic)
     }
 }
 
@@ -625,18 +696,28 @@ private fun TrackRow(
 
 @Composable
 private fun DownloadPill(small: Boolean = false, onClick: () -> Unit) {
-    Box(
-        Modifier.clip(RoundedCornerShape(50)).background(if (small) Color(0xE6000000) else Color.Transparent)
-            .border(1.dp, SAccent, RoundedCornerShape(50)).clickable(onClick = onClick)
-            .padding(horizontal = if (small) 10.dp else 14.dp, vertical = if (small) 4.dp else 6.dp),
-    ) { Text(stringResource(R.string.lite_download), color = SAccent, fontSize = if (small) 12.sp else 13.sp, fontWeight = FontWeight.Bold) }
+    // small = chip in the corner of a cover: the 48 dp target grows towards the inside, the chip stays where it was
+    if (small) Box(
+        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.BottomEnd,
+    ) {
+        Box(
+            Modifier.padding(6.dp).clip(RoundedCornerShape(50)).background(Color(0xE6000000))
+                .border(1.dp, SAccent, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp),
+        ) { Text(stringResource(R.string.lite_download), color = SAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+    }
+    else Box(
+        Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(50))
+            .border(1.dp, SAccent, RoundedCornerShape(50)).clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+    ) { Text(stringResource(R.string.lite_download), color = SAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
 }
 
 @Composable
 private fun SheetOption(title: String, sub: String, onClick: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(12.dp))
-            .background(DriftColors.glass).border(1.dp, DriftColors.border, RoundedCornerShape(12.dp))
+            .background(DriftPalette.glass).border(1.dp, DriftPalette.border, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick).padding(16.dp),
     ) {
         Text(title, color = SHi, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -647,7 +728,7 @@ private fun SheetOption(title: String, sub: String, onClick: () -> Unit) {
 @kotlin.OptIn(ExperimentalGlideComposeApi::class)
 @Composable
 private fun LibCover(id: String?, modifier: Modifier) {
-    Box(modifier.background(DriftColors.card)) {
+    Box(modifier.background(DriftPalette.card)) {
         if (id != null) GlideImage(CustomGlideRequest.createUrl(id, 300), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
 }
@@ -655,7 +736,7 @@ private fun LibCover(id: String?, modifier: Modifier) {
 @kotlin.OptIn(ExperimentalGlideComposeApi::class)
 @Composable
 private fun RemoteCover(url: String?, modifier: Modifier) {
-    Box(modifier.background(DriftColors.card)) {
+    Box(modifier.background(DriftPalette.card)) {
         if (url != null) GlideImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
 }

@@ -49,7 +49,28 @@ def track_sources() -> list[str]:
     return out
 
 
+# (mode, deezer_id) -> [lock, users]: requests for the same item go through create one at a time,
+# so the second one finds the job made by the first instead of starting a duplicate
+_creating: dict[tuple[str, int], list] = {}
+
+
 async def create(req: DownloadReq) -> dict:
+    key = (req.mode, req.deezer_id)
+    entry = _creating.setdefault(key, [asyncio.Lock(), 0])   # reserved before the first await
+    entry[1] += 1
+    try:
+        async with entry[0]:
+            return await _create(req)
+    finally:
+        entry[1] -= 1
+        if not entry[1]:
+            _creating.pop(key, None)
+
+
+async def _create(req: DownloadReq) -> dict:
+    dup = find_active(req.mode, req.deezer_id)
+    if dup:
+        return dup
     if req.mode == "track":
         t = await dz(f"/track/{req.deezer_id}")
         meta = {
@@ -68,9 +89,6 @@ async def create(req: DownloadReq) -> dict:
     else:
         raise HTTPException(400, "mode must be track or album")
 
-    dup = find_active(req.mode, req.deezer_id)
-    if dup:
-        return dup
     job = new_job(req.mode, req.deezer_id, meta)
     spawn(guard(runner, job, meta))
     return job
@@ -91,41 +109,63 @@ async def run_track(job: dict, meta: dict):
     upgrade = "slskd" in sources and config.get().downloads.slskd.upgrade_after_youtube
 
     path = None
+    yt_error = None
     if "youtube" in sources:
         update(job, state="searching", code="yt_searching")
-        vid = await asyncio.to_thread(youtube.pick, meta)
-        if vid:
-            update(job, state="downloading", code="yt_downloading", detail="YouTube Music")
-            path = await asyncio.to_thread(youtube.download, vid, stem, job)
-            await asyncio.to_thread(tag, path, meta, cover_data)
-            await lyrics.for_track(job, path, meta)
+        try:
+            vid = await asyncio.to_thread(youtube.pick, meta)
+            if vid:
+                update(job, state="downloading", code="yt_downloading", detail="YouTube Music")
+                path = await asyncio.to_thread(youtube.download, vid, stem, job)
+        except Exception as e:  # noqa: BLE001  bot check, unavailable video...: Soulseek may still have it
+            log.warning("youtube %s - %s: %s", meta["artist"], meta["title"], e)
+            yt_error, path = e, None
+        if path is not None:
+            await _finish_file(job, path, meta, cover_data, with_lyrics=True)
             update(job, state="upgrading" if upgrade else "done", path=str(path), progress=None if upgrade else 100,
                    quality=f"{path.suffix[1:]} (YouTube)", code="slskd_upgrade_searching" if upgrade else "done")
 
     if path is not None and not upgrade:
         return
     if "slskd" not in sources:
+        if yt_error:
+            raise yt_error      # the job fails with the real reason instead of "not found"
         update(job, state="failed", code="failed_not_found", detail="Not found on YouTube Music")
         return
     if path is None:
         update(job, state="searching", code="slskd_searching")
+    final = None
     try:
         better = await slskd.fetch(meta, job)
-    except Exception:  # noqa: BLE001  slskd down or odd answer: keep YouTube
+        if better:
+            final = withext(stem, better.suffix.lower())
+            final.parent.mkdir(parents=True, exist_ok=True)
+            await asyncio.to_thread(shutil.move, str(better), final)
+    except Exception:  # noqa: BLE001  slskd down, odd answer or failed move: keep YouTube
         log.exception("slskd %s - %s", meta["artist"], meta["title"])
-        better = None
-    if better:
-        final = withext(stem, better.suffix.lower())
-        final.parent.mkdir(parents=True, exist_ok=True)
-        await asyncio.to_thread(shutil.move, str(better), final)
-        await asyncio.to_thread(tag, final, meta, cover_data)
+        final = None
+    if final:
+        await _finish_file(job, final, meta, cover_data, with_lyrics=path is None)
         if path and path != final and path.exists():
-            path.unlink()
-        if path is None:
-            await lyrics.for_track(job, final, meta)
+            path.unlink(missing_ok=True)
         update(job, state="done", code="done", path=str(final), quality=final.suffix[1:] + " (Soulseek)", detail="", progress=100)
     elif path:
         update(job, state="done", code="done_youtube_kept", progress=100)
+    elif yt_error:
+        raise yt_error
     else:
         where = " or ".join({"youtube": "YouTube Music", "slskd": "Soulseek"}[s] for s in sources)
         update(job, state="failed", code="failed_not_found", detail=f"Not found on {where}")
+
+
+async def _finish_file(job: dict, path: Path, meta: dict, cover_data: bytes | None, with_lyrics: bool):
+    """Tags and lyrics for a file already in the library: a failure here is a warning, not a failed job."""
+    try:
+        await asyncio.to_thread(tag, path, meta, cover_data)
+    except Exception as e:  # noqa: BLE001
+        log.warning("tag %s: %s", path.name, e)
+    if with_lyrics:
+        try:
+            await lyrics.for_track(job, path, meta)
+        except Exception as e:  # noqa: BLE001
+            log.warning("lyrics %s: %s", path.name, e)

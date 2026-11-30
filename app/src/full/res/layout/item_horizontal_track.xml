@@ -68,10 +68,12 @@
 
     <ImageView
         android:id="@+id/play_pause_icon"
-        android:layout_width="28dp"
-        android:layout_height="28dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:padding="10dp"
         android:layout_gravity="center"
-        android:layout_marginStart="28dp"
+        android:layout_marginStart="18dp"
+        android:contentDescription="@string/widget_content_desc_play_pause"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/different_disk_divider_sector" />

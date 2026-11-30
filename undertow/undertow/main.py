@@ -21,6 +21,8 @@ from .settings_api import auth
 from .settings_api import router as settings_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+# httpx logs every request URL at INFO: that would write API keys passed as query parameters to the log
+logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("undertow")
 
 
@@ -152,20 +154,35 @@ async def download(req: pipeline.DownloadReq):
 
 # ------------------------------------------------------------------ mixes
 
-@app.get("/mixes", dependencies=[Depends(auth)])
-async def get_mixes(user: str | None = None):
-    if not config.get().mixes.enabled:
-        raise HTTPException(404, "mixes are disabled")
+_mix_locks: dict[str, asyncio.Lock] = {}
+
+
+def _read_mixes(user: str | None) -> tuple[str, dict | None]:
+    """(resolved user, stored mixes or None if not built yet). Blocking: SQLite and file reads."""
     us = mixes.users()
     user = (user or mixes.default_user()).lower()
     match = next((u for u in us if u.lower() == user), None)
     user = match or mixes.default_user()
     f = Path(mixes.out_path(user))
     if not f.exists():
-        return await asyncio.to_thread(mixes.build, user)
+        return user, None
     d = json.loads(f.read_text())
     if "kids" in d and "excluded" not in d:     # file written by an older version
         d["excluded"] = d["kids"]
+    return user, d
+
+
+@app.get("/mixes", dependencies=[Depends(auth)])
+async def get_mixes(user: str | None = None):
+    if not config.get().mixes.enabled:
+        raise HTTPException(404, "mixes are disabled")
+    user, d = await asyncio.to_thread(_read_mixes, user)
+    if d is None:
+        # one build per user at a time: the requests that waited read the file the first one wrote
+        async with _mix_locks.setdefault(user, asyncio.Lock()):
+            user, d = await asyncio.to_thread(_read_mixes, user)
+            if d is None:
+                d = await asyncio.to_thread(mixes.build, user)
     return d
 
 

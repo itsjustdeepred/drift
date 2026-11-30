@@ -1,6 +1,6 @@
 package com.eddyizm.tempus.ui.components
 
-import com.eddyizm.tempus.ui.components.DriftColors
+import com.eddyizm.tempus.ui.components.DriftPalette
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 fun DriftDownloadBar(progress: Float?, modifier: Modifier = Modifier) {
     val m = modifier.fillMaxWidth().padding(top = 4.dp).height(3.dp).clip(RoundedCornerShape(2.dp))
     val color = com.eddyizm.tempus.helper.DriftAccent.compose
-    val track = if (DriftColors.dark) Color(0x33FFFFFF) else Color(0x22000000)
+    val track = if (DriftPalette.dark) Color(0x33FFFFFF) else Color(0x22000000)
     if (progress == null) {
         LinearProgressIndicator(modifier = m, color = color, trackColor = track, strokeCap = StrokeCap.Round)
     } else {

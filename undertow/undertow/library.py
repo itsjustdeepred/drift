@@ -127,7 +127,9 @@ def index() -> dict:
             missing = "where coalesce(missing,0)=0" if "missing" in cols else ""
             for mid, title, artist, aartist, dur in c.execute(
                     f"select id, title, artist, album_artist, duration from media_file {missing}"):
-                idx.setdefault(clean_title(title), []).append((mid, norm(f"{artist} {aartist}"), dur or 0))
+                key = clean_title(title)
+                if key:      # an empty key would make unrelated tracks match each other
+                    idx.setdefault(key, []).append((mid, norm(f"{artist} {aartist}"), dur or 0))
         finally:
             c.close()
         _idx = (time.time(), idx)
@@ -136,10 +138,13 @@ def index() -> dict:
 
 def match(t: dict, lib: dict) -> str | None:
     """Library song id for a playlist track {title, artists, duration}, or None."""
-    cands = lib.get(clean_title(t["title"]), [])
+    key = clean_title(t["title"])
+    artists = [a for a in (norm(a) for a in t["artists"]) if a]
+    if not key or not artists:      # nothing left to compare: never match on an empty key
+        return None
     best = None
-    for mid, art, dur in cands:
-        if any(f" {norm(a)} " in f" {art} " for a in t["artists"]):
+    for mid, art, dur in lib.get(key, []):
+        if any(f" {a} " in f" {art} " for a in artists):
             if t.get("duration") and dur and abs(dur - t["duration"]) > 25:
                 best = best or mid          # same song, different version: better than nothing
                 continue
