@@ -142,7 +142,7 @@ class YouTubeSettings(_M):
                           title="Cookies file", widget="path", placeholder="/data/cookies.txt")
     duration_tolerance: int = F(8, "Skip a result whose length differs from the real track by more than this.",
                                 title="Length tolerance", unit="seconds", ge=1, le=60)
-    auto_update: bool = F(True, "Update yt-dlp when the server starts. YouTube changes often break older versions.",
+    auto_update: bool = F(True, "Update yt-dlp when the server starts and every night. YouTube changes often break older versions.",
                           title="Keep yt-dlp up to date", restart=True)
 
 

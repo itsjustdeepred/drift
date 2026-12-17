@@ -327,7 +327,7 @@ private fun SpotifyPlaylistScreen(id: String, name0: String?, cover0: String?, p
     // library songs already resolved for a list of ids: a tap must not ask for every song again
     var resolved by remember { mutableStateOf<Pair<List<String>, List<com.eddyizm.tempus.subsonic.models.Child>>?>(null) }
 
-    fun playFrom(songId: String?) {
+    fun playFrom(songId: String?, shuffle: Boolean = false) {
         val p = pl ?: return
         if (busy) return
         busy = true
@@ -339,7 +339,8 @@ private fun SpotifyPlaylistScreen(id: String, name0: String?, cover0: String?, p
                     .also { if (it.size == ids.size) resolved = ids to it }
             busy = false
             if (songs.isEmpty()) { toast(ctx.getString(R.string.drift_no_tracks_in_library)); return@launch }
-            play(songs, songs.indexOfFirst { it.id == songId }.coerceAtLeast(0))
+            if (shuffle) play(songs.shuffled(), 0)
+            else play(songs, songs.indexOfFirst { it.id == songId }.coerceAtLeast(0))
         }
     }
 
@@ -374,10 +375,13 @@ private fun SpotifyPlaylistScreen(id: String, name0: String?, cover0: String?, p
                         }
                     }
                     val p = pl
-                    if (p != null) Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // wraps on narrow screens and with longer translations
+                    if (p != null) androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         val playable = p.inLibrary > 0
-                        Pill(if (busy) "…" else stringResource(R.string.lite_play_button), filled = true, enabled = playable && !busy) { playFrom(null) }
-                        Pill(if (saving) "…" else "+ " + stringResource(R.string.lite_add_to_library), filled = false, enabled = playable && !saving) {
+                        DriftPill(if (busy) "…" else stringResource(R.string.lite_play_button), filled = true, enabled = playable && !busy) { playFrom(null) }
+                        DriftPill(stringResource(R.string.drift_shuffle), filled = false, enabled = playable && !busy) { playFrom(null, shuffle = true) }
+                        DriftPill(if (saving) "…" else "+ " + stringResource(R.string.lite_add_to_library), filled = false, enabled = playable && !saving) {
                             saving = true
                             scope.launch {
                                 // saved = followed: the Navidrome copy realigns by itself when the playlist changes
@@ -389,7 +393,7 @@ private fun SpotifyPlaylistScreen(id: String, name0: String?, cover0: String?, p
                         }
                     }
                     if (p != null) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Pill(if (p.followed) "✓ " + stringResource(R.string.drift_followed) + (if (p.autoDownload) " · " + stringResource(R.string.drift_downloads_new) else "")
+                        DriftPill(if (p.followed) "✓ " + stringResource(R.string.drift_followed) + (if (p.autoDownload) " · " + stringResource(R.string.drift_downloads_new) else "")
                              else stringResource(R.string.lite_follow),
                              filled = false, enabled = true) {
                             scope.launch {
@@ -407,7 +411,7 @@ private fun SpotifyPlaylistScreen(id: String, name0: String?, cover0: String?, p
                     }
                     val missing = (p?.tracks?.size ?: 0) - (p?.inLibrary ?: 0)
                     if (p != null && missing > 0) Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                        Pill(stringResource(R.string.drift_download_missing, missing), filled = false, enabled = bulk?.active != true) {
+                        DriftPill(stringResource(R.string.drift_download_missing, missing), filled = false, enabled = bulk?.active != true) {
                             scope.launch {
                                 val b = withContext(Dispatchers.IO) { DriftSpotify.downloadMissing(id).also { if (it != null && !p.followed) DriftSpotify.follow(id, true) } }
                                 if (b != null && !p.followed) pl = p.copy(followed = true, autoDownload = true)
@@ -479,7 +483,7 @@ private fun SpotifyPlaylistScreen(id: String, name0: String?, cover0: String?, p
 }
 
 @Composable
-private fun Pill(text: String, filled: Boolean, enabled: Boolean, onClick: () -> Unit) {
+internal fun DriftPill(text: String, filled: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     val accentText = com.eddyizm.tempus.helper.DriftAccent.composeText
     Box(Modifier.clip(shape).then(if (filled) Modifier.background(if (enabled) SAcc else DriftPalette.cardHi) else Modifier.border(1.dp, if (enabled) accentText else SLo, shape))

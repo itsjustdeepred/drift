@@ -6,7 +6,10 @@ import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.source.MediaSource
+import com.eddyizm.tempus.helper.DriftPreview
+import com.eddyizm.tempus.helper.SpeakerRelay
 import com.eddyizm.tempus.helper.UndertowCatalog
+import com.eddyizm.tempus.helper.YouTubeMusic
 import com.eddyizm.tempus.subsonic.models.Child
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -16,17 +19,29 @@ import com.google.gson.JsonObject
  * so most answers are "nothing special". Drift Lite has a class with the same name and functions.
  */
 object FlavorHooks {
-    @JvmStatic fun isPhoneTrack(id: String?): Boolean = false
-    @JvmStatic fun phoneTrackUri(id: String): Uri? = null
-    @JvmStatic fun phoneTrack(id: String): Child? = null
+    /** Songs not in the library yet ("dz:..."), streamed from YouTube Music while Undertow downloads them. */
+    @JvmStatic fun isPhoneTrack(id: String?): Boolean = DriftPreview.isPreview(id)
+    @JvmStatic fun phoneTrackUri(id: String): Uri? = if (DriftPreview.isPreview(id)) DriftPreview.uri(id) else null
+    @JvmStatic fun phoneTrack(id: String): Child? = DriftPreview.child(id)
     @JvmStatic fun isPhoneTrackLiked(id: String): Boolean = false
     @JvmStatic fun setPhoneTrackLiked(id: String, liked: Boolean) = Unit
-    @JvmStatic fun speakerUrl(id: String): String? = null
-    /** Drift streams from the server: nothing to stop. */
-    @JvmStatic fun stopSpeakerServer() {}
-    @JvmStatic fun mediaSource(item: MediaItem): MediaSource? = null
+    /** Nothing to save: Undertow is already adding these songs to the library. */
+    @JvmStatic fun savePhoneTracks(ids: List<String>): Int = ids.count { DriftPreview.isPreview(it) }
+    /** Speakers play those songs through the phone, as AAC. */
+    @JvmStatic fun speakerUrl(id: String): String? {
+        if (!DriftPreview.isPreview(id)) return null
+        SpeakerRelay.resolver = { key, fresh -> DriftPreview.audioFor(key, fresh, preferAac = true) }
+        return SpeakerRelay.urlFor(id.removePrefix(DriftPreview.PREFIX))
+    }
+    @JvmStatic fun stopSpeakerServer() = SpeakerRelay.stop()
+    /** The player's source for those songs: the YouTube address is looked up only when the track opens. */
+    @JvmStatic fun mediaSource(item: MediaItem): MediaSource? {
+        if (item.localConfiguration?.uri?.scheme != DriftPreview.SCHEME) return null
+        val source = com.eddyizm.tempus.helper.YouTubeDataSource.Factory(DriftPreview::resolve)
+        return androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(source, androidx.media3.extractor.DefaultExtractorsFactory()).createMediaSource(item)
+    }
     @JvmStatic fun fetchLyrics(id: String, title: String?, artist: String?, duration: Int): String? = null
-    @JvmStatic fun prefetchNext(player: Player) = Unit
+    @JvmStatic fun prefetchNext(player: Player) = DriftPreview.prefetchNext(player)
     @JvmStatic fun onPlayed(item: MediaItem?, submission: Boolean) = Unit
     /** "Add to playlist": the playlists on the server. */
     @JvmStatic fun showPlaylistPicker(activity: androidx.fragment.app.FragmentActivity, songs: List<Child>) {
@@ -51,6 +66,9 @@ object FlavorHooks {
     /** Back in the app: an update waiting for the "install unknown apps" permission continues. */
     @JvmStatic fun onResume(activity: Activity) = com.eddyizm.tempus.helper.AppUpdater.resumePending(activity)
     /** After the daily refresh of followed playlists: new releases from the artists you follow. */
+    /** A tap on a new-release notification opens that record. */
+    @JvmStatic fun openFromNotification(activity: com.eddyizm.tempus.ui.activity.MainActivity, intent: android.content.Intent?): Boolean =
+        com.eddyizm.tempus.helper.DriftReleases.openFrom(activity, intent)
     @JvmStatic fun afterDailySync(context: android.content.Context) {
         if (com.eddyizm.tempus.helper.Undertow.enabled) com.eddyizm.tempus.helper.DriftReleases.check(context)
     }

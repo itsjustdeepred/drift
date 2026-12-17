@@ -195,6 +195,10 @@ private fun RemoteAlbumScreen(id: Long, title0: String?, artist0: String?, cover
         val r = withContext(Dispatchers.IO) { DriftMixes.album(id) }
         if (r == null) error = withContext(Dispatchers.IO) { com.eddyizm.tempus.helper.Undertow.diagnose(com.eddyizm.tempus.R.string.drift_what_album) } else album = r
     }
+    // songs you have play from the server; the others stream from YouTube Music at once
+    fun songsOf(a: DriftMixes.RemoteAlbum) = a.tracks.map { r ->
+        inLibrary[r.id] ?: com.eddyizm.tempus.helper.DriftPreview.register(r.id, r.title, r.artist, a.title, r.duration, a.cover)
+    }
     val title = album?.title ?: title0 ?: ""
     val artist = album?.artist ?: artist0 ?: ""
     val cover = album?.cover ?: cover0
@@ -215,6 +219,12 @@ private fun RemoteAlbumScreen(id: Long, title0: String?, artist0: String?, cover
                     album?.let { a ->
                         Text(listOfNotNull(driftRecordTypeLabel(a.type), a.date.take(4).ifBlank { null }, pluralStringResource(R.plurals.lite_tracks, a.tracks.size, a.tracks.size),
                             a.label).joinToString(" · "), color = RLo, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                    }
+                    album?.takeIf { it.tracks.isNotEmpty() }?.let { a ->
+                        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            DriftPill(stringResource(R.string.lite_play_button), filled = true, enabled = true) { play(songsOf(a), 0) }
+                            DriftPill(stringResource(R.string.drift_shuffle), filled = false, enabled = true) { play(songsOf(a).shuffled(), 0) }
+                        }
                     }
                     val aj = jobs[id]
                     Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -242,9 +252,16 @@ private fun RemoteAlbumScreen(id: Long, title0: String?, artist0: String?, cover
         itemsIndexed(album?.tracks.orEmpty()) { i, t ->
             val mine = inLibrary[t.id]
             Row(Modifier.fillMaxWidth()
-                .clickable(enabled = mine != null) {
-                    val songs = album?.tracks.orEmpty().mapNotNull { inLibrary[it.id] }
-                    play(songs, songs.indexOf(mine).coerceAtLeast(0))
+                // songs you have play from the server; the others stream from YouTube Music at once
+                // while Undertow adds them to the library
+                .clickable {
+                    val a = album ?: return@clickable
+                    play(songsOf(a), i)
+                    val tj0 = jobs[t.id]
+                    if (mine == null && trackAsked[t.id] != true && (tj0 == null || tj0.state == "failed")) {
+                        trackAsked[t.id] = true
+                        scope.launch { if (!withContext(Dispatchers.IO) { DriftMixes.requestTrack(t.id) }) trackAsked[t.id] = false }
+                    }
                 }
                 .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (mine != null) "▶" else "${i + 1}", color = if (mine != null) RAcc else RLo, fontSize = 14.sp, modifier = Modifier.width(28.dp))

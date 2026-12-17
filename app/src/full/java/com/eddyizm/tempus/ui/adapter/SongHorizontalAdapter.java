@@ -98,6 +98,7 @@ public class SongHorizontalAdapter extends RecyclerView.Adapter<SongHorizontalAd
         protected void publishResults(CharSequence constraint, FilterResults results) {
             List<Child> newSongs = (List<Child>) results.values;
             differ.submitList(newSongs, () -> {
+                currentPlayingPositions = findPositionsById(currentPlayingId);
                 for (int pos : currentPlayingPositions) {
                     if (pos >= 0 && pos < differ.getCurrentList().size()) {
                         notifyItemChanged(pos, "payload_playback");
@@ -319,7 +320,10 @@ public class SongHorizontalAdapter extends RecyclerView.Adapter<SongHorizontalAd
     public void setPlaybackState(String mediaId, boolean playing) {
         String oldId = this.currentPlayingId;
         boolean oldPlaying = this.isPlaying;
-        List<Integer> oldPositions = currentPlayingPositions;
+        // the cached positions are empty when the state arrived before the list: look the old song up again,
+        // or its row would stay highlighted next to the new one
+        List<Integer> oldPositions = new ArrayList<>(currentPlayingPositions);
+        for (int pos : findPositionsById(oldId)) if (!oldPositions.contains(pos)) oldPositions.add(pos);
 
         this.currentPlayingId = mediaId;
         this.isPlaying = playing;
@@ -457,7 +461,8 @@ public class SongHorizontalAdapter extends RecyclerView.Adapter<SongHorizontalAd
                 break;
         }
 
-        differ.submitList(sortedList);
+        // positions of the playing song follow the new list
+        differ.submitList(sortedList, () -> currentPlayingPositions = findPositionsById(currentPlayingId));
     }
 
     public void setMediaBrowserListenableFuture(ListenableFuture<MediaBrowser> mediaBrowserListenableFuture) {

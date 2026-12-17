@@ -225,7 +225,7 @@ class SearchActions(
 private data class LibResult(val artists: List<ArtistID3>, val albums: List<AlbumID3>, val songs: List<Child>)
 
 private data class RemoteTrack(
-    val id: Long, val title: String, val artist: String, val album: String, val albumId: Long, val cover: String?,
+    val id: Long, val title: String, val artist: String, val album: String, val albumId: Long, val cover: String?, val duration: Int = 0,
 )
 
 private data class RemoteAlbum(val id: Long, val title: String, val artist: String, val tracks: Int, val type: String?, val cover: String?)
@@ -247,7 +247,8 @@ private object Sidecar {
         val o = JsonParser.parseString(call(req("/search?limit=20&q=" + java.net.URLEncoder.encode(q, "UTF-8")).build())).asJsonObject
         val tracks = o.getAsJsonArray("tracks").map { it.asJsonObject }.map {
             RemoteTrack(it["deezer_id"].asLong, it["title"].asString, it["artist"].asString, it["album"].asString,
-                it["album_id"].asLong, it["cover"]?.takeIf { c -> !c.isJsonNull }?.asString)
+                it["album_id"].asLong, it["cover"]?.takeIf { c -> !c.isJsonNull }?.asString,
+                it["duration"]?.takeIf { d -> !d.isJsonNull }?.asInt ?: 0)
         }
         val albums = o.getAsJsonArray("albums").map { it.asJsonObject }.map {
             RemoteAlbum(it["deezer_id"].asLong, it["title"].asString, it["artist"].asString,
@@ -419,11 +420,11 @@ private fun SearchScreen(actions: SearchActions, jobs: MutableMap<Long, Job>) {
         }
     }
 
-    fun startDownload(mode: String, id: Long, key: Long = id) {
+    fun startDownload(mode: String, id: Long, key: Long = id, quiet: Boolean = false) {
         scope.launch {
             // leaving the screen cancels the request: that is not an error to report
             catching { withContext(Dispatchers.IO) { Sidecar.download(mode, id) } }
-                .onSuccess { jobs[key] = it; actions.toast(ctx.getString(if (mode == "album") R.string.drift_search_album_requested else R.string.lite_download_started)) }
+                .onSuccess { jobs[key] = it; if (!quiet) actions.toast(ctx.getString(if (mode == "album") R.string.drift_search_album_requested else R.string.lite_download_started)) }
                 .onFailure { actions.toast(ctx.getString(R.string.drift_error_detail, it.message.orEmpty())) }
         }
     }
@@ -531,6 +532,7 @@ private fun SearchScreen(actions: SearchActions, jobs: MutableMap<Long, Job>) {
                 }
                 items(missing.take(12)) { t ->
                     val job = jobs[t.id] ?: jobs[t.albumId]
+                    val shown = missing.take(12)
                     TrackRow(
                         cover = { RemoteCover(t.cover, it) },
                         title = t.title, sub = "${t.artist} · ${t.album}",
@@ -546,7 +548,13 @@ private fun SearchScreen(actions: SearchActions, jobs: MutableMap<Long, Job>) {
                             }
                             else DownloadPill { sheetFor = t }
                         },
-                        onClick = { used(); if (job == null) sheetFor = t },
+                        // plays at once from YouTube Music, and Undertow adds it to the library meanwhile
+                        onClick = {
+                            used()
+                            val queue = shown.map { r -> com.eddyizm.tempus.helper.DriftPreview.register(r.id, r.title, r.artist, r.album, r.duration, r.cover) }
+                            actions.play(queue, shown.indexOf(t))
+                            if (job == null || job.state == "failed") startDownload("track", t.id, quiet = true)
+                        },
                     )
                 }
                 if (missingAlbums.isNotEmpty()) item {

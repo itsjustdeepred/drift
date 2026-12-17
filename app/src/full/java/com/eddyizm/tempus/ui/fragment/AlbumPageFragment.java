@@ -367,8 +367,10 @@ public class AlbumPageFragment extends Fragment implements ClickCallback {
                 });
 
                 bind.albumPageShuffleButton.setOnClickListener(v -> {
-                    Collections.shuffle(songs);
-                    MediaManager.startQueue(mediaBrowserListenableFuture, songs, 0);
+                    // a copy: the page's own list keeps the album order for Play
+                    List<Child> shuffled = new ArrayList<>(songs);
+                    Collections.shuffle(shuffled);
+                    MediaManager.startQueue(mediaBrowserListenableFuture, shuffled, 0);
                     activity.setBottomSheetInPeek(true);
                 });
             }

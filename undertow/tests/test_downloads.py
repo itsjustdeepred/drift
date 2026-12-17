@@ -170,3 +170,36 @@ def test_cancellation_is_not_swallowed(monkeypatch, tmp_path):
     job = jobs.new_job("track", 1, META)
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(pipeline.run_track(job, META))
+
+
+# ------------------------------------------------------------------ yt-dlp update
+
+def test_self_update_reloads_yt_dlp(monkeypatch, tmp_path):
+    import subprocess
+    import sys
+    import types
+
+    from undertow import config
+    from undertow.downloads import youtube
+
+    old = types.ModuleType("yt_dlp")
+    old.__path__ = []
+    old_version = types.ModuleType("yt_dlp.version")
+    old_version.__version__ = "1"
+    old.version = old_version
+    monkeypatch.setitem(sys.modules, "yt_dlp", old)
+    monkeypatch.setitem(sys.modules, "yt_dlp.version", old_version)
+    monkeypatch.setattr(config, "DATA", tmp_path)
+
+    def pip(*_a, **kw):
+        base = kw["env"]["PYTHONUSERBASE"]
+        d = Path(youtube.sysconfig.get_path("purelib", f"{youtube.os.name}_user", vars={"userbase": base})) / "yt_dlp"
+        d.mkdir(parents=True)
+        (d / "__init__.py").write_text("")
+        (d / "version.py").write_text("__version__ = '2'")
+        return subprocess.CompletedProcess([], 0, "", "")
+
+    monkeypatch.setattr(youtube.subprocess, "run", pip)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    assert youtube.version() == "1"
+    assert youtube.self_update() == "2"

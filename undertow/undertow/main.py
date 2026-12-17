@@ -60,6 +60,10 @@ async def scheduler():
             if s.lyrics.enabled and s.lyrics.backfill_enabled and _due("lyrics", s.lyrics.backfill_hour, now):
                 _mark("lyrics", now)
                 jobs.spawn(asyncio.to_thread(lyrics.backfill))
+            # the server can stay up for weeks, longer than yt-dlp keeps working with YouTube
+            if s.downloads.youtube.enabled and s.downloads.youtube.auto_update and _due("ytdlp", 4, now):
+                _mark("ytdlp", now)
+                jobs.spawn(asyncio.to_thread(youtube.self_update))
         except Exception:  # noqa: BLE001
             log.exception("scheduler")
 

@@ -105,6 +105,7 @@ def version() -> str | None:
 def self_update() -> str | None:
     """Upgrade yt-dlp into <data>/pyuser (writable by a non-root container) and put it on sys.path."""
     base = config.DATA / "pyuser"
+    before = version()
     env = dict(os.environ, PYTHONUSERBASE=str(base))
     try:
         r = subprocess.run([sys.executable, "-m", "pip", "install", "--user", "-q", "-U", "--disable-pip-version-check",
@@ -120,8 +121,11 @@ def self_update() -> str | None:
         sys.path.insert(i, usersite)
         site.addsitedir(usersite)
         importlib.invalidate_caches()
-    if "yt_dlp" in sys.modules:
-        log.info("yt-dlp was already loaded: the update applies after a restart")
+    # drop the loaded copy, so the next search or download imports the new one (one in progress keeps the old)
+    for m in [m for m in sys.modules if m.split(".")[0] in ("yt_dlp", "yt_dlp_ejs")]:
+        del sys.modules[m]
     v = version()
+    if before and v != before:
+        log.info("yt-dlp updated from %s", before)
     log.info("yt-dlp %s", v)
     return v
