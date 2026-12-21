@@ -78,6 +78,8 @@ object FlavorHooks {
         com.eddyizm.tempus.helper.DriftMixes.fetch()?.mixes?.map { com.eddyizm.tempus.service.DriftAuto.Mix(it.key, it.title, it.subtitle, it.trackIds) }
     @JvmStatic fun autoPhoneLists(): List<com.eddyizm.tempus.service.DriftAuto.PhoneList> = emptyList()
     @JvmStatic fun autoPhoneListTracks(ref: String): List<Child>? = null
+    /** "Download only on Wi-Fi" changed: the download service already knows. */
+    @JvmStatic fun downloadRulesChanged() = Unit
     /** Songs with Undertow's content exclusions applied (off unless set up). */
     @JvmStatic fun filterSongs(songs: List<Child>?): List<Child>? = com.eddyizm.tempus.helper.DriftKids.filter(songs)
     /** Waveform bars for the seek bar, from Undertow (blocking). */

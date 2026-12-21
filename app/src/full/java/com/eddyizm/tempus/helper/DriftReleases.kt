@@ -25,6 +25,7 @@ object DriftReleases {
         prefs.edit().putString(KEY, ((known?.split(',').orEmpty()) + ids).distinct().takeLast(500).joinToString(",")).apply()
     }
 
+    @android.annotation.SuppressLint("MissingPermission") // areNotificationsEnabled() covers it
     private fun notify(ctx: Context, r: DriftMixes.MissingRelease) {
         val nm = androidx.core.app.NotificationManagerCompat.from(ctx)
         if (!nm.areNotificationsEnabled()) return

@@ -113,9 +113,9 @@ object UndertowCatalog : DriftSpotify.Source {
     } catch (e: Exception) { Log.w(TAG, "follows", e); null }
 
     override fun syncSaved(): Int {
-        val ids = follows() ?: return 0
+        val ids = follows() ?: throw java.io.IOException("Undertow does not answer")
         val client = App.getSubsonicClientInstance(false).playlistClient
-        val mine = client.playlists.execute().body()?.subsonicResponse?.playlists?.playlists.orEmpty().map { it.name }.toSet()
+        val mine = ServerPlaylists.of(client.playlists.execute()).map { it.name }.toSet()
         var n = 0
         for (id in ids) {
             val p = playlist(id) ?: continue
@@ -153,9 +153,10 @@ object UndertowCatalog : DriftSpotify.Source {
         val client = App.getSubsonicClientInstance(false).playlistClient
         val name = PREFIX + p.name
         val me = Preferences.getUser()
-        val current = client.playlists.execute().body()?.subsonicResponse?.playlists?.playlists.orEmpty()
+        val current = ServerPlaylists.of(client.playlists.execute())
             .firstOrNull { (it.name == name || OLD_PREFIXES.any { o -> it.name == o + p.name }) && (it.owner == null || it.owner.equals(me, true)) }
         val ids = ArrayList(p.tracks.mapNotNull { it.songId }.distinct())
-        client.createPlaylist(current?.id, if (current == null) name else null, ids).execute().isSuccessful
+        // no song matched: an empty list would wipe the saved playlist
+        ids.isNotEmpty() && ServerPlaylists.ok(client.createPlaylist(current?.id, if (current == null) name else null, ids).execute())
     } catch (e: Exception) { Log.w(TAG, "save", e); false }
 }

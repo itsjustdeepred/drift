@@ -90,7 +90,7 @@ object DriftMixes {
         if (!force && prefs.getLong(PREF_SYNCED, 0) >= result.generatedAt) return false
         val client = App.getSubsonicClientInstance(false).playlistClient
         val me = Preferences.getUser()
-        val existing: List<Playlist> = client.playlists.execute().body()?.subsonicResponse?.playlists?.playlists.orEmpty()
+        val existing: List<Playlist> = ServerPlaylists.of(client.playlists.execute())
         var allOk = true
         for (mix in result.mixes) {
             if (mix.trackIds.isEmpty()) continue
@@ -98,7 +98,7 @@ object DriftMixes {
             val current = existing.firstOrNull { it.name == name && (it.owner == null || it.owner.equals(me, true)) }
             try {
                 // createPlaylist with the id replaces the songs of the existing playlist
-                if (!client.createPlaylist(current?.id, if (current == null) name else null, ArrayList(mix.trackIds)).execute().isSuccessful) allOk = false
+                if (!ServerPlaylists.ok(client.createPlaylist(current?.id, if (current == null) name else null, ArrayList(mix.trackIds)).execute())) allOk = false
             } catch (e: Exception) {
                 Log.w(TAG, "sync ${mix.title}", e); allOk = false
             }
