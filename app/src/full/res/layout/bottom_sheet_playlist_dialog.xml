@@ -105,7 +105,7 @@
             android:text="@string/song_bottom_sheet_play_next" />
 
         <TextView
-            android:drawableStart="@drawable/ic_queue"
+            android:drawableStart="@drawable/ic_queue_menu"
             android:drawablePadding="20dp"
             android:drawableTint="?attr/colorOnSurfaceVariant"
             android:gravity="center_vertical"
@@ -122,7 +122,7 @@
             android:text="@string/song_bottom_sheet_add_to_queue" />
 
         <TextView
-            android:drawableStart="@drawable/ic_share"
+            android:drawableStart="@drawable/ic_share_menu"
             android:drawablePadding="20dp"
             android:drawableTint="?attr/colorOnSurfaceVariant"
             android:gravity="center_vertical"

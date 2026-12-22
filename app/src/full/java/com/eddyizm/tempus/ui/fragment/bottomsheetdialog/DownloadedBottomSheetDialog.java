@@ -124,6 +124,9 @@ public class DownloadedBottomSheetDialog extends BottomSheetDialogFragment imple
             dismissBottomSheet();
         });
 
+        com.eddyizm.tempus.helper.HomeFavorites.bindRow(view.findViewById(R.id.home_favorite_text_view),
+                com.eddyizm.tempus.helper.HomeFavorites.albumOf(songs), this::dismissBottomSheet);
+
         TextView removeAll = view.findViewById(R.id.remove_all_text_view);
         removeAll.setOnClickListener(v -> {
             if (Preferences.getDownloadDirectoryUri() == null) {

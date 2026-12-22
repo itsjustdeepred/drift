@@ -89,12 +89,17 @@
                         android:layout_weight="1"
                         android:layout_marginStart="6dp"
                         android:layout_marginEnd="6dp"
-                        android:padding="10dp"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="10dp"
                         android:text="@string/artist_page_shuffle_button"
                         android:textAllCaps="false"
                         app:icon="@drawable/ic_shuffle"
                         app:iconGravity="textStart"
-                        app:iconPadding="18dp" />
+                        app:iconPadding="8dp"
+                        app:backgroundTint="@color/drift_button_fill"
+                        android:textColor="?attr/colorPrimary"
+                        app:iconTint="?attr/colorPrimary"
+                        app:cornerRadius="12dp" />
 
                     <Button
                         android:id="@+id/artist_page_radio_button"
@@ -103,12 +108,17 @@
                         android:layout_weight="1"
                         android:layout_marginStart="6dp"
                         android:layout_marginEnd="6dp"
-                        android:padding="10dp"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="10dp"
                         android:text="@string/artist_page_radio_button"
                         android:textAllCaps="false"
                         app:icon="@drawable/ic_feed"
                         app:iconGravity="textStart"
-                        app:iconPadding="18dp" />
+                        app:iconPadding="8dp"
+                        app:backgroundTint="@color/drift_button_fill"
+                        android:textColor="?attr/colorPrimary"
+                        app:iconTint="?attr/colorPrimary"
+                        app:cornerRadius="12dp" />
                 </LinearLayout>
 
                 <ToggleButton

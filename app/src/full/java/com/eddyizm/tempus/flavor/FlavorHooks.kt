@@ -1,5 +1,6 @@
 package com.eddyizm.tempus.flavor
 
+import com.eddyizm.tempus.R
 import android.app.Activity
 import android.net.Uri
 import android.os.Bundle
@@ -108,6 +109,15 @@ object FlavorHooks {
             fragment.findPreference<androidx.preference.Preference>(key)?.let { it.parent?.removePreference(it) }
         }
         com.eddyizm.tempus.helper.UndertowSettings.setup(fragment)
+        fun action(key: String, done: Int, run: () -> Unit) {
+            fragment.findPreference<androidx.preference.Preference>(key)?.setOnPreferenceClickListener {
+                run()
+                android.widget.Toast.makeText(fragment.requireContext(), done, android.widget.Toast.LENGTH_SHORT).show()
+                true
+            }
+        }
+        action("drift_home_restore", R.string.drift_home_restored) { com.eddyizm.tempus.helper.HomeFavorites.restoreHidden() }
+        action("drift_order_reset", R.string.drift_order_reset_done) { com.eddyizm.tempus.ui.fragment.LibraryOrder.saveOrder(emptyList()) }
     }
     @JvmStatic fun restartOnboarding() = Unit
     /** Opens a link to a server item (album, artist, playlist, song). */

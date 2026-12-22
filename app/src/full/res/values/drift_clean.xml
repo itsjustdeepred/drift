@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drift: neutral surfaces for menus, sheets and dialogs -->
+<resources>
+    <style name="DriftClean" parent="">
+        <item name="colorSurfaceContainerLowest">#FFFFFFFF</item>
+        <item name="colorSurfaceContainerLow">#FFFFFFFF</item>
+        <item name="colorSurfaceContainer">#FFFFFFFF</item>
+        <item name="colorSurfaceContainerHigh">#FFFFFFFF</item>
+        <item name="colorSurfaceContainerHighest">#FFE5E5EA</item>
+        <item name="colorSurfaceBright">#FFFFFFFF</item>
+        <item name="colorSurfaceDim">#FFE5E5EA</item>
+        <item name="colorOutlineVariant">#FFD8D8DC</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.DriftClean.Sheet</item>
+        <item name="popupMenuStyle">@style/Widget.DriftClean.Popup</item>
+        <item name="actionOverflowMenuStyle">@style/Widget.DriftClean.Popup.Overflow</item>
+        <item name="elevationOverlayEnabled">false</item>
+    </style>
+    <style name="ThemeOverlay.DriftClean.Sheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.DriftClean.Sheet</item>
+    </style>
+    <style name="Widget.DriftClean.Sheet" parent="Widget.Material3.BottomSheet">
+        <item name="backgroundTint">@color/drift_sheet</item>
+        <item name="elevation">0dp</item>
+    </style>
+    <style name="Widget.DriftClean.Popup" parent="Widget.Material3.PopupMenu">
+        <item name="android:popupBackground">@drawable/drift_menu_bg</item>
+        <item name="android:popupElevation">12dp</item>
+    </style>
+    <style name="Widget.DriftClean.Popup.Overflow" parent="Widget.Material3.PopupMenu.Overflow">
+        <item name="android:popupBackground">@drawable/drift_menu_bg</item>
+        <item name="android:popupElevation">12dp</item>
+    </style>
+</resources>

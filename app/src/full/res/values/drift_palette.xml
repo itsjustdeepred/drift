@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drift: the clean look, over the shared palette (light) -->
+<resources>
+    <color name="drift_bg">#FFFFFFFF</color>
+    <color name="drift_text_lo">#FF6A6A70</color>
+    <color name="drift_bg_fade_mid">#D9FFFFFF</color>
+    <color name="drift_bg_fade_end">#00FFFFFF</color>
+    <color name="drift_glass_tint">#F0F9F9FB</color>
+    <color name="drift_glass_solid">#FAF9F9FB</color>
+    <color name="drift_glass_edge">#17000000</color>
+    <color name="drift_nav_indicator">#00000000</color>
+    <color name="md_theme_light_background">#FFFFFFFF</color>
+    <color name="md_theme_light_surface">#FFFFFFFF</color>
+    <color name="md_theme_light_onBackground">#FF000000</color>
+    <color name="md_theme_light_onSurface">#FF000000</color>
+    <color name="md_theme_light_surfaceVariant">#FFF2F2F7</color>
+    <color name="md_theme_light_onSurfaceVariant">#FF6A6A70</color>
+    <color name="md_theme_light_outline">#FFC6C6C8</color>
+    <color name="md_theme_dark_background">#FF000000</color>
+    <color name="md_theme_dark_surface">#FF000000</color>
+    <color name="md_theme_dark_surfaceVariant">#FF1C1C1E</color>
+    <color name="md_theme_dark_onSurfaceVariant">#FF9A9AA1</color>
+    <color name="md_theme_dark_outline">#FF48484A</color>
+    <color name="drift_button_fill">#FFF2F2F7</color>
+    <color name="drift_sheet">#FFFFFFFF</color>
+    <color name="drift_menu">#FFFFFFFF</color>
+</resources>

@@ -7,9 +7,8 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +37,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,15 +47,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -68,7 +60,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -83,6 +74,8 @@ import com.eddyizm.tempus.subsonic.models.ArtistID3
 import com.eddyizm.tempus.subsonic.models.Playlist
 import com.eddyizm.tempus.ui.activity.MainActivity
 import com.eddyizm.tempus.ui.components.DriftErrorNote
+import com.eddyizm.tempus.ui.components.rememberReorderState
+import com.eddyizm.tempus.ui.components.reorderable
 import com.eddyizm.tempus.ui.components.DriftGlyphButton
 import com.eddyizm.tempus.util.Constants
 import com.eddyizm.tempus.util.Preferences
@@ -91,8 +84,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Drift: Your library. Pill filters, playlists that can be pinned to the top and reordered
- * by long-pressing (the order stays on the phone: Subsonic has no playlist order).
+ * Drift: Your library. Pill filters, playlists reordered by long-pressing (the order stays on the phone: Subsonic has no playlist order).
  */
 class DriftLibraryFragment : Fragment() {
 
@@ -103,6 +95,7 @@ class DriftLibraryFragment : Fragment() {
                 LibraryScreen(
                     openPlaylist = { nav(R.id.playlistPageFragment, Bundle().apply { putParcelable(Constants.PLAYLIST_OBJECT, it) }) },
                     openAlbum = { nav(R.id.albumPageFragment, Bundle().apply { putParcelable(Constants.ALBUM_OBJECT, it) }) },
+                    albumMenu = { nav(R.id.albumBottomSheetDialog, Bundle().apply { putParcelable(Constants.ALBUM_OBJECT, it.strippedForNav()) }) },
                     openArtist = { nav(R.id.artistPageFragment, Bundle().apply { putParcelable(Constants.ARTIST_OBJECT, it) }) },
                     openOffline = { nav(R.id.downloadFragment, Bundle()) },
                     // Drift: hearted songs (Navidrome favorites)
@@ -127,18 +120,20 @@ class DriftLibraryFragment : Fragment() {
 
 // ------------------------------------------------------------------ local order
 
-private object LibraryOrder {
+internal object LibraryOrder {
     private const val ORDER = "drift_playlist_order"
     private val prefs get() = App.getInstance().preferences
 
     fun order(): List<String> = prefs.getString(ORDER, "")!!.split(',').filter { it.isNotBlank() }
     fun saveOrder(ids: List<String>) = prefs.edit().putString(ORDER, ids.joinToString(",")).apply()
 
-    /** Pinned on top, then the saved order, then new ones (most recent first). */
-    fun apply(list: List<Playlist>, pin: Set<String>): List<Playlist> {
-        val pos = order().withIndex().associate { it.value to it.index }
+    /** The order made by hand, new playlists above it. Until there is one: the Home favorites, then the most recent. */
+    fun apply(list: List<Playlist>, favorites: Set<String>): List<Playlist> = sort(list, favorites, order())
+
+    internal fun sort(list: List<Playlist>, favorites: Set<String>, order: List<String>): List<Playlist> {
+        val pos = order.withIndex().associate { it.value to it.index }
         return list.sortedWith(
-            compareBy<Playlist> { if (it.id in pin) 0 else 1 }
+            compareBy<Playlist> { if (order.isNotEmpty() || it.id in favorites) 0 else 1 }
                 .thenBy { pos[it.id] ?: -1 }
                 .thenByDescending { it.changed?.time ?: 0L }
         )
@@ -151,8 +146,6 @@ private val LBg get() = DriftPalette.bg
 private val LAccent get() = com.eddyizm.tempus.helper.DriftAccent.compose
 private val LHi get() = DriftPalette.text
 private val LLo get() = DriftPalette.textLo
-private val LGlass get() = DriftPalette.glass
-private val LBorder get() = DriftPalette.border
 
 /** A failed HTTP answer is an error, not an empty list. */
 private fun <T> retrofit2.Response<T>.checked(): retrofit2.Response<T> = also { if (!it.isSuccessful) error("HTTP ${it.code()}") }
@@ -179,6 +172,7 @@ private fun loadArtists(): List<ArtistID3> =
 private fun LibraryScreen(
     openPlaylist: (Playlist) -> Unit,
     openAlbum: (AlbumID3) -> Unit,
+    albumMenu: (AlbumID3) -> Unit,
     openArtist: (ArtistID3) -> Unit,
     openOffline: () -> Unit,
     openLiked: () -> Unit,
@@ -254,16 +248,14 @@ private fun LibraryScreen(
             val name = Preferences.getUser() ?: "?"
             val settingsLabel = stringResource(R.string.lite_settings)
             Box(
-                Modifier.minimumInteractiveComponentSize().size(36.dp).clip(CircleShape).background(Brush.linearGradient(listOf(LAccent, Color(0xFF22D3EE), Color(0xFF8B5CF6))))
+                Modifier.minimumInteractiveComponentSize().size(36.dp).clip(CircleShape).background(DriftPalette.cardHi)
                     .clickable(role = Role.Button, onClick = openSettings)
                     .clearAndSetSemantics { contentDescription = settingsLabel },
                 contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.size(32.dp).clip(CircleShape).background(LBg), contentAlignment = Alignment.Center) {
-                    Text(name.take(1).uppercase(), color = LHi, fontWeight = FontWeight.Bold)
-                }
+                Text(name.take(1).uppercase(), color = LHi, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             }
-            Text(stringResource(R.string.drift_lib_title), color = LHi, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 12.dp))
+            Text(stringResource(R.string.drift_lib_title), color = LHi, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, modifier = Modifier.padding(start = 12.dp))
         }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -272,15 +264,14 @@ private fun LibraryScreen(
             items(LibFilter.entries.toList()) { f ->
                 val sel = f == filter
                 Box(
-                    Modifier.clip(RoundedCornerShape(50)).background(if (sel) LAccent else LGlass)
-                        .border(1.dp, if (sel) Color.Transparent else LBorder, RoundedCornerShape(50))
+                    Modifier.clip(RoundedCornerShape(50)).background(if (sel) LHi else DriftPalette.card)
                         .selectable(selected = sel, role = Role.Tab) { filter = f }.padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         // Liked: a drawn heart, not the emoji
                         if (f == LibFilter.LIKED) androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ds_heart), null,
-                            tint = if (sel) Color.Black else Color(0xFFFF4D6D), modifier = Modifier.padding(end = 6.dp).size(16.dp))
-                        Text(stringResource(f.label), color = if (sel) Color.Black else LHi, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            tint = Color(0xFFFF4D6D), modifier = Modifier.padding(end = 6.dp).size(16.dp))
+                        Text(stringResource(f.label), color = if (sel) LBg else LHi, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -312,7 +303,7 @@ private fun LibraryScreen(
                 items(list.orEmpty()) { f ->
                     Row(Modifier.fillMaxWidth().clickable { openFollowed(f.entry) }.padding(horizontal = 16.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(64.dp).clip(RoundedCornerShape(4.dp)).background(DriftPalette.card)) {
+                        Box(Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)).background(DriftPalette.card)) {
                             androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(com.eddyizm.tempus.R.drawable.ic_playlist), null, tint = DriftPalette.textLo, modifier = Modifier.align(Alignment.Center).size(28.dp))
                             f.entry.cover?.let { GlideImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                         }
@@ -328,7 +319,7 @@ private fun LibraryScreen(
             LibFilter.ALBUM -> LazyColumn(contentPadding = PaddingValues(bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar)) {
                 if (listError == LibFilter.ALBUM) item { DriftErrorNote(stringResource(R.string.fixf_list_load_failed)) { listRetry++ } }
                 items(albums) { a ->
-                    Row2(cover = a.coverArtId, title = a.name ?: "", sub = stringResource(R.string.lite_album) + " · ${a.artist ?: ""}", round = false) { openAlbum(a) }
+                    Row2(cover = a.coverArtId, title = a.name ?: "", sub = stringResource(R.string.lite_album) + " · ${a.artist ?: ""}", round = false, onLongClick = { albumMenu(a) }) { openAlbum(a) }
                 }
             }
             LibFilter.ARTIST -> LazyColumn(contentPadding = PaddingValues(bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar)) {
@@ -350,67 +341,22 @@ private fun ReorderablePlaylists(
     onReordered: () -> Unit,
 ) {
     val listState = rememberLazyListState()
-    val pinnedNow by rememberUpdatedState(pinned)
-    val haptic = LocalHapticFeedback.current
-    var draggingKey by remember { mutableStateOf<String?>(null) }
-    var dragOffset by remember { mutableFloatStateOf(0f) }
-
-    fun indexOfKey(k: String?) = items.indexOfFirst { it.id == k }
+    val reorder = rememberReorderState(listState,
+        canMove = { k -> items.any { it.id == k } },
+        onMove = { from, to ->
+            val i = items.indexOfFirst { it.id == from }
+            val j = items.indexOfFirst { it.id == to }
+            if (i >= 0 && j >= 0) items.add(j, items.removeAt(i))
+        },
+        onDone = onReordered)
 
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar),
-        modifier = Modifier.fillMaxSize().pointerInput(Unit) {
-            detectDragGesturesAfterLongPress(
-                onDragStart = { offset ->
-                    listState.layoutInfo.visibleItemsInfo
-                        .firstOrNull { offset.y.toInt() in it.offset..(it.offset + it.size) }
-                        ?.let { info ->
-                            draggingKey = info.key as? String
-                            dragOffset = 0f
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        }
-                },
-                onDrag = { change, amount ->
-                    change.consume()
-                    val key = draggingKey ?: return@detectDragGesturesAfterLongPress
-                    dragOffset += amount.y
-                    val from = indexOfKey(key)
-                    val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return@detectDragGesturesAfterLongPress
-                    val center = info.offset + info.size / 2 + dragOffset
-                    val target = listState.layoutInfo.visibleItemsInfo.firstOrNull {
-                        it.key != key && center.toInt() in it.offset..(it.offset + it.size)
-                    }
-                    if (target != null) {
-                        val to = target.index
-                        if (from !in items.indices || to !in items.indices) return@detectDragGesturesAfterLongPress
-                        // never cross the boundary between pinned and unpinned
-                        if ((items[from].id in pinnedNow) == (items[to].id in pinnedNow)) {
-                            val moved = items.removeAt(from)
-                            items.add(to, moved)
-                            dragOffset += (info.offset - target.offset).toFloat()
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                    }
-                },
-                // save only after a real drag: a long press on an empty or failed list must not wipe the saved order
-                onDragEnd = { val dragged = draggingKey != null; draggingKey = null; dragOffset = 0f; if (dragged && items.isNotEmpty()) onReordered() },
-                onDragCancel = { val dragged = draggingKey != null; draggingKey = null; dragOffset = 0f; if (dragged && items.isNotEmpty()) onReordered() },
-            )
-        },
+        modifier = Modifier.fillMaxSize(),
     ) {
         itemsIndexed(items, key = { _, p -> p.id }) { _, p ->
-            val dragging = p.id == draggingKey
-            Box(
-                Modifier
-                    .zIndex(if (dragging) 1f else 0f)
-                    .graphicsLayer {
-                        translationY = if (dragging) dragOffset else 0f
-                        scaleX = if (dragging) 1.03f else 1f
-                        scaleY = if (dragging) 1.03f else 1f
-                    }
-                    .then(if (dragging) Modifier.shadow(16.dp, RoundedCornerShape(8.dp)).background(DriftPalette.raised, RoundedCornerShape(8.dp)) else Modifier),
-            ) {
+            Box(Modifier.reorderable(reorder, p.id).then(if (reorder.dragging == p.id) Modifier.background(DriftPalette.raised) else Modifier)) {
                 PlaylistRow(p, p.id in pinned, onClick = { onOpen(p) }, onMenu = { onTogglePin(p) })
             }
         }
@@ -424,7 +370,7 @@ private fun PlaylistRow(p: Playlist, isPinned: Boolean, onClick: () -> Unit, onM
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(64.dp).clip(RoundedCornerShape(4.dp)).background(DriftPalette.card)) {
+        Box(Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)).background(DriftPalette.card)) {
             androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(com.eddyizm.tempus.R.drawable.ic_playlist), null, tint = DriftPalette.textLo, modifier = Modifier.align(Alignment.Center).size(28.dp))
             p.coverArtId?.let {
                 GlideImage(CustomGlideRequest.createUrl(it, 300), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -434,7 +380,7 @@ private fun PlaylistRow(p: Playlist, isPinned: Boolean, onClick: () -> Unit, onM
             Text(p.name ?: "", color = LHi, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (isPinned) {
-                    Text("📌", fontSize = 11.sp)
+                    androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ds_heart), null, tint = LAccent, modifier = Modifier.size(12.dp))
                     Spacer(Modifier.width(4.dp))
                 }
                 Text(stringResource(R.string.fixf_playlist) + " · " + pluralStringResource(R.plurals.lite_tracks, p.songCount, p.songCount) + (p.owner?.let { " · $it" } ?: ""), color = LLo, fontSize = 13.sp,
@@ -447,12 +393,12 @@ private fun PlaylistRow(p: Playlist, isPinned: Boolean, onClick: () -> Unit, onM
 
 @kotlin.OptIn(ExperimentalGlideComposeApi::class)
 @Composable
-private fun Row2(cover: String?, title: String, sub: String, round: Boolean, onClick: () -> Unit) {
+private fun Row2(cover: String?, title: String, sub: String, round: Boolean, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 7.dp),
+        Modifier.fillMaxWidth().combinedClickable(onLongClick = onLongClick, onClick = onClick).padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val shape = if (round) CircleShape else RoundedCornerShape(4.dp)
+        val shape = if (round) CircleShape else RoundedCornerShape(8.dp)
         Box(Modifier.size(64.dp).clip(shape).background(DriftPalette.card)) {
             androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(if (round) com.eddyizm.tempus.R.drawable.ds_person else com.eddyizm.tempus.R.drawable.ds_album), null,
                 tint = DriftPalette.textLo, modifier = Modifier.align(Alignment.Center).size(28.dp))

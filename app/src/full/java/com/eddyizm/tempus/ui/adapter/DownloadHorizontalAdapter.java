@@ -330,7 +330,7 @@ public class DownloadHorizontalAdapter extends RecyclerView.Adapter<DownloadHori
         Child song = grouped.get(position);
 
         holder.item.downloadedItemTitleTextView.setText(song.getAlbum());
-        holder.item.downloadedItemSubtitleTextView.setText(holder.itemView.getContext().getString(R.string.download_item_single_subtitle_formatter, countSong(Constants.DOWNLOAD_TYPE_ALBUM, song.getAlbumId(), songs)));
+        holder.item.downloadedItemSubtitleTextView.setText(songCount(holder, countSong(Constants.DOWNLOAD_TYPE_ALBUM, song.getAlbumId(), songs)));
         holder.item.downloadedItemPreTextView.setText(albumArtistOrArtist(song));
 
         CustomGlideRequest.Builder
@@ -353,7 +353,7 @@ public class DownloadHorizontalAdapter extends RecyclerView.Adapter<DownloadHori
         Child song = grouped.get(position);
 
         holder.item.downloadedItemTitleTextView.setText(song.getArtist());
-        holder.item.downloadedItemSubtitleTextView.setText(holder.itemView.getContext().getString(R.string.download_item_single_subtitle_formatter, countSong(Constants.DOWNLOAD_TYPE_ARTIST, song.getArtistId(), songs)));
+        holder.item.downloadedItemSubtitleTextView.setText(songCount(holder, countSong(Constants.DOWNLOAD_TYPE_ARTIST, song.getArtistId(), songs)));
 
         CustomGlideRequest.Builder
                 .from(holder.itemView.getContext(), song.getCoverArtId(), CustomGlideRequest.ResourceType.Song)
@@ -369,7 +369,7 @@ public class DownloadHorizontalAdapter extends RecyclerView.Adapter<DownloadHori
         Child song = grouped.get(position);
 
         holder.item.downloadedItemTitleTextView.setText(song.getGenre());
-        holder.item.downloadedItemSubtitleTextView.setText(holder.itemView.getContext().getString(R.string.download_item_single_subtitle_formatter, countSong(Constants.DOWNLOAD_TYPE_GENRE, song.getGenre(), songs)));
+        holder.item.downloadedItemSubtitleTextView.setText(songCount(holder, countSong(Constants.DOWNLOAD_TYPE_GENRE, song.getGenre(), songs)));
 
         holder.item.itemCoverImageView.setVisibility(View.GONE);
         holder.item.downloadedItemMoreButton.setVisibility(View.VISIBLE);
@@ -380,7 +380,7 @@ public class DownloadHorizontalAdapter extends RecyclerView.Adapter<DownloadHori
         Child song = grouped.get(position);
 
         holder.item.downloadedItemTitleTextView.setText(String.valueOf(song.getYear()));
-        holder.item.downloadedItemSubtitleTextView.setText(holder.itemView.getContext().getString(R.string.download_item_single_subtitle_formatter, countSong(Constants.DOWNLOAD_TYPE_YEAR, song.getYear().toString(), songs)));
+        holder.item.downloadedItemSubtitleTextView.setText(songCount(holder, countSong(Constants.DOWNLOAD_TYPE_YEAR, song.getYear().toString(), songs)));
 
         holder.item.itemCoverImageView.setVisibility(View.GONE);
         holder.item.downloadedItemMoreButton.setVisibility(View.VISIBLE);
@@ -392,7 +392,7 @@ public class DownloadHorizontalAdapter extends RecyclerView.Adapter<DownloadHori
         if (song instanceof Download) {
             Download download = (Download) song;
             holder.item.downloadedItemTitleTextView.setText(download.getPlaylistName());
-            holder.item.downloadedItemSubtitleTextView.setText(holder.itemView.getContext().getString(R.string.download_item_single_subtitle_formatter, countSong(Constants.DOWNLOAD_TYPE_PLAYLIST, download.getPlaylistId(), songs)));
+            holder.item.downloadedItemSubtitleTextView.setText(songCount(holder, countSong(Constants.DOWNLOAD_TYPE_PLAYLIST, download.getPlaylistId(), songs)));
 
             String playlistId = download.getPlaylistId();
             String coverArtId = playlistCoverCache.get(playlistId);
@@ -511,5 +511,10 @@ public class DownloadHorizontalAdapter extends RecyclerView.Adapter<DownloadHori
 
             return true;
         }
+    }
+
+    private static String songCount(ViewHolder holder, String count) {
+        int n = Integer.parseInt(count);
+        return holder.itemView.getResources().getQuantityString(R.plurals.lite_tracks, n, n);
     }
 }

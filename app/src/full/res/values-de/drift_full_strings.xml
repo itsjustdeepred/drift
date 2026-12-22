@@ -6,4 +6,9 @@
     <string name="drift_login_sub">Navidrome oder jeder Subsonic-Server, Jellyfin und Emby. Tippe auf einen Server, um dich anzumelden.</string>
     <string name="drift_login_empty">Noch kein Server.\nFüge deinen Musikserver hinzu, um loszulegen.</string>
     <string name="drift_login_add">Server hinzufügen</string>
+    <string name="drift_fav_add">Zu Startseiten-Favoriten hinzufügen</string>
+    <string name="drift_fav_remove">Aus Startseiten-Favoriten entfernen</string>
+    <string name="drift_fav_title">Favoriten</string>
+    <string name="drift_home_hide">Von der Startseite entfernen</string>
+    <string name="drift_home_more">Weitere Optionen</string>
 </resources>

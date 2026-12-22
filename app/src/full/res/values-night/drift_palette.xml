@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drift: the clean look, over the shared palette (dark) -->
+<resources>
+    <color name="drift_bg">#FF000000</color>
+    <color name="drift_text_lo">#FF9A9AA1</color>
+    <color name="drift_bg_fade_mid">#D9000000</color>
+    <color name="drift_bg_fade_end">#00000000</color>
+    <color name="drift_glass_tint">#F01C1C1E</color>
+    <color name="drift_glass_solid">#FA1C1C1E</color>
+    <color name="drift_glass_edge">#1FFFFFFF</color>
+    <color name="drift_nav_indicator">#00000000</color>
+    <color name="drift_button_fill">#FF1C1C1E</color>
+    <color name="drift_sheet">#FF1C1C1E</color>
+    <color name="drift_menu">#FF2C2C2E</color>
+</resources>

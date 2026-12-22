@@ -84,7 +84,7 @@
             android:text="@string/artist_bottom_sheet_instant_mix" />
 
         <TextView
-            android:drawableStart="@drawable/ic_shuffle"
+            android:drawableStart="@drawable/ic_shuffle_menu"
             android:drawablePadding="20dp"
             android:drawableTint="?attr/colorOnSurfaceVariant"
             android:gravity="center_vertical"
@@ -118,7 +118,7 @@
             android:text="@string/artist_bottom_sheet_play_next" />
 
         <TextView
-            android:drawableStart="@drawable/ic_queue"
+            android:drawableStart="@drawable/ic_queue_menu"
             android:drawablePadding="20dp"
             android:drawableTint="?attr/colorOnSurfaceVariant"
             android:gravity="center_vertical"

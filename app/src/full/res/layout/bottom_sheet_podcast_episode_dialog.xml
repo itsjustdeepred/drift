@@ -69,7 +69,7 @@
             android:visibility="gone" />
 
         <TextView
-            android:drawableStart="@drawable/ic_queue"
+            android:drawableStart="@drawable/ic_queue_menu"
             android:drawablePadding="20dp"
             android:drawableTint="?attr/colorOnSurfaceVariant"
             android:gravity="center_vertical"

@@ -219,7 +219,11 @@
                             android:textAllCaps="false"
                             app:icon="@drawable/ic_play"
                             app:iconGravity="textStart"
-                            app:iconPadding="18dp" />
+                            app:iconPadding="18dp"
+                        app:backgroundTint="@color/drift_button_fill"
+                        android:textColor="?attr/colorPrimary"
+                        app:iconTint="?attr/colorPrimary"
+                        app:cornerRadius="12dp" />
 
                         <Button
                             android:id="@+id/album_page_shuffle_button"
@@ -233,7 +237,11 @@
                             android:textAllCaps="false"
                             app:icon="@drawable/ic_shuffle"
                             app:iconGravity="textStart"
-                            app:iconPadding="18dp" />
+                            app:iconPadding="18dp"
+                        app:backgroundTint="@color/drift_button_fill"
+                        android:textColor="?attr/colorPrimary"
+                        app:iconTint="?attr/colorPrimary"
+                        app:cornerRadius="12dp" />
                     </LinearLayout>
 
                     <ToggleButton

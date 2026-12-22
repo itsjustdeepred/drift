@@ -530,7 +530,7 @@ public class ArtistPageFragment extends Fragment implements ClickCallback {
         if (text == null || text.isEmpty()) return;
 
         float textWidth = btn.getPaint().measureText(text);
-        int available = btn.getWidth() - btn.getPaddingLeft() - btn.getPaddingRight() - dpToPx(48); // reserve ~48px for icon+padding
+        int available = btn.getWidth() - btn.getPaddingLeft() - btn.getPaddingRight() - dpToPx(34); // icon and its padding
 
         if (available <= 0 || textWidth > available) {
             btn.setText("");

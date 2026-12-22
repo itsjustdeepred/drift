@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drift: neutral surfaces for menus, sheets and dialogs -->
+<resources>
+    <style name="DriftClean" parent="">
+        <item name="colorSurfaceContainerLowest">#FF000000</item>
+        <item name="colorSurfaceContainerLow">#FF1C1C1E</item>
+        <item name="colorSurfaceContainer">#FF1C1C1E</item>
+        <item name="colorSurfaceContainerHigh">#FF1C1C1E</item>
+        <item name="colorSurfaceContainerHighest">#FF2C2C2E</item>
+        <item name="colorSurfaceBright">#FF2C2C2E</item>
+        <item name="colorSurfaceDim">#FF000000</item>
+        <item name="colorOutlineVariant">#FF38383A</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.DriftClean.Sheet</item>
+        <item name="popupMenuStyle">@style/Widget.DriftClean.Popup</item>
+        <item name="actionOverflowMenuStyle">@style/Widget.DriftClean.Popup.Overflow</item>
+        <item name="elevationOverlayEnabled">false</item>
+    </style>
+</resources>

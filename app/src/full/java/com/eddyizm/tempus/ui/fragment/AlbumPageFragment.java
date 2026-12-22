@@ -86,6 +86,18 @@ public class AlbumPageFragment extends Fragment implements ClickCallback {
         if (menu instanceof androidx.appcompat.view.menu.MenuBuilder) ((androidx.appcompat.view.menu.MenuBuilder) menu).setOptionalIconsVisible(true);
     }
 
+    /** @noinspection deprecation*/
+    @Override
+    public void onPrepareOptionsMenu(@NonNull Menu menu) {
+        super.onPrepareOptionsMenu(menu);
+        MenuItem item = menu.findItem(R.id.action_home_favorite);
+        AlbumID3 album = albumPageViewModel != null ? albumPageViewModel.getAlbum().getValue() : null;
+        if (item != null && album != null) {
+            item.setTitle(com.eddyizm.tempus.helper.HomeFavorites.label(album.getId()));
+            item.setIcon(com.eddyizm.tempus.helper.HomeFavorites.icon(album.getId()));
+        }
+    }
+
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
         activity = (MainActivity) getActivity();
@@ -168,6 +180,13 @@ public class AlbumPageFragment extends Fragment implements ClickCallback {
                 dialog.show(requireActivity().getSupportFragmentManager(), null);
                 return true;
             }
+
+        if (item.getItemId() == R.id.action_home_favorite) {
+            AlbumID3 album = albumPageViewModel.getAlbum().getValue();
+            if (album != null) com.eddyizm.tempus.helper.HomeFavorites.toggle(album);
+            requireActivity().invalidateOptionsMenu();
+            return true;
+        }
 
         if (item.getItemId() == R.id.action_download_album) {
             List<Child> songs = albumPageViewModel.getAlbumSongLiveList().getValue();

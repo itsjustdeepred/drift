@@ -216,6 +216,8 @@ public class AlbumBottomSheetDialog extends BottomSheetDialogFragment implements
             dismissBottomSheet();
         }));
 
+        com.eddyizm.tempus.helper.HomeFavorites.bindRow(view.findViewById(R.id.home_favorite_text_view), album, this::dismissBottomSheet);
+
         removeAllTextView = view.findViewById(R.id.remove_all_text_view);
         albumBottomSheetViewModel.getAlbumTracks().observe(getViewLifecycleOwner(), songs -> {
             currentAlbumTracks = songs != null ? songs : Collections.emptyList();

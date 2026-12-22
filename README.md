@@ -22,7 +22,7 @@ Your library, with the experience of a big streaming service.
 
 > [!TIP]
 > **Looking for an app that works on its own, with no server?** Try **[Drift Lite](https://github.com/itsjustdeepred/drift-lite)**:
-> same look, nothing to set up. Install it and press play.
+> nothing to set up. Install it and press play.
 
 ---
 
@@ -43,9 +43,9 @@ library from the app.
 <tr><td width="50%" valign="top"><img src="docs/features/charts.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Charts and playlists</b><br/><sub>Charts and editorial playlists matched against your files.</sub></td><td width="50%" valign="top"><img src="docs/features/follow.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Follow playlists</b><br/><sub>Kept up to date every day, new songs downloaded if you want.</sub></td></tr>
 <tr><td width="50%" valign="top"><img src="docs/features/releases.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>New releases</b><br/><sub>What your artists released, and which of those you don't have yet.</sub></td><td width="50%" valign="top"><img src="docs/features/lyrics.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Synced lyrics</b><br/><sub>Full screen, line by line. Fetched for your whole library.</sub></td></tr>
 <tr><td width="50%" valign="top"><img src="docs/features/wave.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Waveforms</b><br/><sub>The seek bar shows the shape of the song.</sub></td><td width="50%" valign="top"><img src="docs/features/recognize.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Recognize songs</b><br/><sub>Tap the mic: play it, add it to a playlist, or download it.</sub></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/features/offline.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Offline</b><br/><sub>Keep songs, albums and playlists on the phone.</sub></td><td width="50%" valign="top"><img src="docs/features/quality.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Smart quality</b><br/><sub>Original files on Wi-Fi, lighter streams on mobile data. Your choice.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/offline.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Offline</b><br/><sub>Keep songs, albums and playlists on the phone, listed by album.</sub></td><td width="50%" valign="top"><img src="docs/features/quality.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Smart quality</b><br/><sub>Original files on Wi-Fi, lighter streams on mobile data. Your choice.</sub></td></tr>
 <tr><td width="50%" valign="top"><img src="docs/features/auto.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Android Auto</b><br/><sub>Made for you, recents and playlists in the car. Voice search too.</sub></td><td width="50%" valign="top"><img src="docs/features/cast.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Speakers and Cast</b><br/><sub>Sonos (also grouped), DLNA and Chromecast, with the phone's volume keys.</sub></td></tr>
-<tr><td width="50%" valign="top"><img src="docs/features/playlists.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Your playlists</b><br/><sub>Saved on your server, pinned and reordered in the app.</sub></td><td width="50%" valign="top"><img src="docs/features/themes.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Light, dark, true black</b><br/><sub>Follows your phone. Pick from 18 accent colors.</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/features/playlists.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Your playlists</b><br/><sub>Saved on your server. Hold one to move it where you want.</sub></td><td width="50%" valign="top"><img src="docs/features/themes.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Light, dark, true black</b><br/><sub>Follows your phone. Pick from 18 accent colors.</sub></td></tr>
 <tr><td width="50%" valign="top"><img src="docs/features/languages.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Six languages</b><br/><sub>English, Italian, Spanish, French, German, Portuguese.</sub></td><td width="50%" valign="top"><img src="docs/features/updates.svg" width="24" height="24" align="top" alt=""/>&nbsp;&nbsp;<b>Updates in the app</b><br/><sub>New versions show up with a short changelog.</sub></td></tr>
 </table>
 
@@ -70,7 +70,7 @@ library from the app.
 <a name="compare"></a>
 <img src="docs/sections/compare.svg" width="100%" alt="Drift or Drift Lite?"/>
 
-Two apps with the same look, for two different needs.
+Two apps, for two different needs.
 
 | | **Drift Lite** | **Drift** |
 |:--|:--|:--|
@@ -222,7 +222,7 @@ The code is a fork of [Tempus](https://github.com/eddyizm/tempus). Drift is the 
 <summary><img src="docs/faq-q.svg" height="20" align="top"/>&nbsp; <b>Is there a version without a server?</b></summary>
 <br/>
 <blockquote>
-<p>Yes: <a href="https://github.com/itsjustdeepred/drift-lite"><strong>Drift Lite</strong></a>. Same look and feel, but it
+<p>Yes: <a href="https://github.com/itsjustdeepred/drift-lite"><strong>Drift Lite</strong></a>. It
 needs nothing: no server, no account. It plays any song from online catalogs and keeps your playlists on the phone.</p>
 <p>Pick Drift if you already have your music on a server, or want to build your own library. Pick Drift Lite if you
 just want to press play.</p>
@@ -298,7 +298,7 @@ Drift is free and has no ads. If you'd like to say thanks, you can send somethin
 
 <table><tr>
 <td><img src="docs/eth-qr.svg" width="150" alt="ETH address QR code"/></td>
-<td><b>Ethereum (ETH)</b><br/><code>0x601987B3ACfe5F48a8a8e4958d4949a43d007464</code><br/><sub>The same address is in the app, under Settings → About.</sub></td>
+<td><b>Ethereum (ETH)</b><br/><code>0x601987B3ACfe5F48a8a8e4958d4949a43d007464</code><br/><sub>The same address is in the app, at the bottom of Settings: "Send ETH" opens your wallet.</sub></td>
 </tr></table>
 
 <br/><br/>

@@ -85,7 +85,7 @@
 
                 <ImageView
                     style="@style/BottomSheetIconRowIcon"
-                    android:src="@drawable/ic_shuffle" />
+                    android:src="@drawable/ic_shuffle_menu" />
 
                 <TextView
                     style="@style/LabelMedium"
@@ -103,10 +103,6 @@
                     android:src="@drawable/ic_skip_next" />
 
                 <TextView
-            android:drawableStart="@drawable/ic_skip_next"
-            android:drawablePadding="20dp"
-            android:drawableTint="?attr/colorOnSurfaceVariant"
-            android:gravity="center_vertical"
                     style="@style/LabelMedium"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -119,7 +115,7 @@
 
                 <ImageView
                     style="@style/BottomSheetIconRowIcon"
-                    android:src="@drawable/ic_queue" />
+                    android:src="@drawable/ic_queue_menu" />
 
                 <TextView
                     style="@style/LabelMedium"
@@ -185,7 +181,7 @@
                     style="@style/LabelMedium"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/menu_pin_button" />
+                    android:text="@string/drift_fav_add" />
             </LinearLayout>
 
             <LinearLayout
@@ -201,7 +197,7 @@
                     style="@style/LabelMedium"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/menu_unpin_button" />
+                    android:text="@string/drift_fav_remove" />
             </LinearLayout>
 
             <LinearLayout

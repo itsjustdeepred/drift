@@ -18,8 +18,13 @@
         app:showAsAction="never" />
     <item
         android:id="@+id/action_add_to_queue"
-        android:icon="@drawable/ic_queue"
+        android:icon="@drawable/ic_queue_menu"
         android:title="@string/menu_add_to_queue_button"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_home_favorite"
+        android:icon="@drawable/ic_favorites_outlined"
+        android:title="@string/drift_fav_add"
         app:showAsAction="never" />
     <item
         android:id="@+id/action_rate_album"

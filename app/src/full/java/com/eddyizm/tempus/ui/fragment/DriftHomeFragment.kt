@@ -12,23 +12,17 @@ import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,6 +33,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
@@ -58,11 +54,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -70,6 +64,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +84,8 @@ import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
 import com.eddyizm.tempus.R
 import com.eddyizm.tempus.glide.CustomGlideRequest
+import com.eddyizm.tempus.helper.HomeFavorites
+import com.eddyizm.tempus.helper.HomeTile
 import com.eddyizm.tempus.service.MediaManager
 import com.eddyizm.tempus.service.MediaService
 import com.eddyizm.tempus.subsonic.models.AlbumID3
@@ -100,7 +97,6 @@ import com.eddyizm.tempus.util.Constants
 import com.eddyizm.tempus.util.Preferences
 import com.eddyizm.tempus.viewmodel.HomeViewModel
 import com.google.common.util.concurrent.ListenableFuture
-import java.util.Calendar
 
 /**
  * Drift: Compose home. Spotify layout (filters, shortcuts, horizontal rows),
@@ -110,6 +106,7 @@ import java.util.Calendar
 class DriftHomeFragment : Fragment() {
 
     private lateinit var homeViewModel: HomeViewModel
+    private val playlistRepository by lazy { com.eddyizm.tempus.repository.PlaylistRepository() }
     private var browser: ListenableFuture<MediaBrowser>? = null
     private val madeForYou = androidx.compose.runtime.mutableStateOf<List<Playlist>>(emptyList())
     private val missing = androidx.compose.runtime.mutableStateOf<List<com.eddyizm.tempus.helper.DriftMixes.MissingRelease>>(emptyList())
@@ -134,7 +131,9 @@ class DriftHomeFragment : Fragment() {
                     mostPlayed = remember { homeViewModel.getMostPlayedAlbums(vo) },
                     artists = remember { homeViewModel.getStarredArtistsSample(vo) },
                     discover = remember { homeViewModel.getDiscoverSongSample(vo) },
-                    playlists = remember { homeViewModel.getPinnedPlaylists(vo) },
+                    // every playlist, not a preview: a favorite must never be missing
+                    playlists = remember { playlistRepository.getSortedPlaylists(Preferences.getHomeSortPlaylists()) },
+                    pinned = remember { playlistRepository.pinnedPlaylists },
                     madeForYou = madeForYou.value,
                     missing = missing.value,
                     spotify = spotify.value,
@@ -149,6 +148,8 @@ class DriftHomeFragment : Fragment() {
 
     override fun onStart() {
         super.onStart()
+        HomeFavorites.refresh()  // the server may have changed
+        playlistRepository.refreshAllPlaylists()  // playlists made or deleted elsewhere
         viewLifecycleOwner.lifecycleScope.launch {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.eddyizm.tempus.helper.DriftSpotify.catalog() }
                 ?.let { spotify.value = it }
@@ -219,11 +220,28 @@ class DriftHomeFragment : Fragment() {
         context?.let { android.widget.Toast.makeText(it.applicationContext, it.getString(msg, *args), android.widget.Toast.LENGTH_SHORT).show() }
     }
 
+    private fun toggleFavorite(t: HomeTile) {
+        when (t) {
+            is HomeTile.A -> HomeFavorites.toggle(t.album)
+            is HomeTile.P -> if (t.favorite) playlistRepository.unpin(t.playlist.id) else {
+                playlistRepository.pin(t.playlist.id)
+                HomeFavorites.setHidden(t.key, false)
+            }
+        }
+    }
+
     /** Last requested mix: if the user taps another mix before it arrives, the old one is ignored. */
     private var mixRequest = 0
 
     val actions = HomeActions(
         openAlbum = { a -> nav(R.id.albumPageFragment, Bundle().apply { putParcelable(Constants.ALBUM_OBJECT, a) }) },
+        albumMenu = { a -> nav(R.id.albumBottomSheetDialog, Bundle().apply { putParcelable(Constants.ALBUM_OBJECT, a.strippedForNav()) }) },
+        playlistMenu = { p -> nav(R.id.playlistRowBottomSheetDialog, Bundle().apply { putParcelable(Constants.PLAYLIST_OBJECT, p) }) },
+        favorite = { t -> toggleFavorite(t) },
+        removeFromHome = { t ->
+            if (t.favorite) toggleFavorite(t)
+            HomeFavorites.setHidden(t.key, true)
+        },
         openArtist = { a -> nav(R.id.artistPageFragment, Bundle().apply { putParcelable(Constants.ARTIST_OBJECT, a) }) },
         openPlaylist = { p -> nav(R.id.playlistPageFragment, Bundle().apply { putParcelable(Constants.PLAYLIST_OBJECT, p) }) },
         openSettings = { nav(R.id.settingsFragment, Bundle()) },
@@ -264,6 +282,10 @@ class DriftHomeFragment : Fragment() {
 
 class HomeActions(
     val openAlbum: (AlbumID3) -> Unit,
+    val albumMenu: (AlbumID3) -> Unit,
+    val playlistMenu: (Playlist) -> Unit,
+    val favorite: (HomeTile) -> Unit,
+    val removeFromHome: (HomeTile) -> Unit,
     val openArtist: (ArtistID3) -> Unit,
     val openPlaylist: (Playlist) -> Unit,
     val openSettings: () -> Unit,
@@ -290,9 +312,11 @@ private val Violet = Color(0xFF8B5CF6)
 private val TextHi get() = DriftPalette.text
 private val TextLo get() = DriftPalette.textLo
 private val Glass get() = DriftPalette.glass
-private val GlassBorder get() = DriftPalette.border
-/** Secondary text over a dark image overlay: stays light in both themes. */
-private val OnImageLo = Color(0xFFA7A7B3)
+private val GlassBorder get() = DriftPalette.divider
+/** Chips over the blurred cover: a translucent grey, readable on any color behind it. */
+private val ChipFill get() = if (DriftPalette.dark) Color(0x3D8E8E93) else Color(0x298E8E93)
+/** Glass panel: frosted white in the light theme, frosted grey in the dark one. */
+private val Panel get() = if (DriftPalette.dark) Color(0x662C2C2E) else Color(0xA6FFFFFF)
 
 private val Display = FontFamily.Default
 
@@ -311,6 +335,7 @@ private fun DriftHome(
     artists: LiveData<List<ArtistID3>>,
     discover: LiveData<List<Child>>,
     playlists: LiveData<List<Playlist>>,
+    pinned: LiveData<List<com.eddyizm.tempus.model.PinnedPlaylist>>,
     madeForYou: List<Playlist>,
     missing: List<com.eddyizm.tempus.helper.DriftMixes.MissingRelease>,
     spotify: List<com.eddyizm.tempus.helper.DriftSpotify.Entry> = emptyList(),
@@ -328,6 +353,9 @@ private fun DriftHome(
     val artistsL = artists.observeAsState(emptyList()).value.orEmpty().filter { it.id !in kidsArtists }
     val discoverL = discover.observeAsState(emptyList()).value.orEmpty().filter { it.albumId !in kidsAlbums && it.artistId !in kidsArtists }
     val playlistsL by playlists.observeAsState(emptyList())
+    val pinnedL by pinned.observeAsState(emptyList())
+    val favoriteAlbums by HomeFavorites.albums.observeAsState(emptyList())
+    val hiddenTiles by HomeFavorites.hidden.observeAsState(emptySet())
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
     // missing releases already requested (deezer ids): kept above the lazy rows, whose items come and go
     val askedReleases = remember { mutableStateListOf<Long>() }
@@ -336,7 +364,7 @@ private fun DriftHome(
     val heroCover = recentL.orEmpty().firstOrNull()?.coverArtId ?: discoverL.orEmpty().firstOrNull()?.coverArtId
 
     Box(Modifier.fillMaxSize().background(Bg)) {
-        Aurora(heroCover)
+        CoverWash(heroCover)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar),
@@ -350,14 +378,14 @@ private fun DriftHome(
             }
 
             if (filter == Filter.ALL || filter == Filter.MUSIC) {
-                val shortcuts = buildShortcuts(recentL.orEmpty(), playlistsL.orEmpty())
-                if (shortcuts.isNotEmpty()) item(key = "shortcuts") { ShortcutGrid(shortcuts, actions) }
+                val tiles = HomeFavorites.panel(pinnedL.orEmpty().map { it.playlistId }.toSet(), favoriteAlbums, recentL, playlistsL.orEmpty(), hiddenTiles, HomeFavorites.suggest)
+                if (tiles.isNotEmpty()) item(key = "shortcuts") { FavoritesPanel(tiles, actions) }
             }
 
             if (show(Filter.MIX) && madeForYou.isNotEmpty()) item(key = "made_for_you") {
                 Section(stringResource(R.string.drift_home_made_for_you), null, actions.openMixes) {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        itemsIndexed(madeForYou, key = { i, p -> "$i:${p.id}" }) { i, p -> MadeForYouCard(p, i) { actions.openPlaylist(p) } }
+                        itemsIndexed(madeForYou, key = { i, p -> "$i:${p.id}" }) { i, p -> MadeForYouCard(p, i, onLongClick = { actions.playlistMenu(p) }) { actions.openPlaylist(p) } }
                     }
                 }
             }
@@ -394,7 +422,7 @@ private fun DriftHome(
                 if (mixArtists.isNotEmpty()) item(key = "artist_mixes") {
                     Section(stringResource(R.string.drift_home_your_mixes), null) {
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            itemsIndexed(mixArtists.take(10), key = { i, a -> "$i:${a.id}" }) { i, a -> MixCard(a, i) { actions.artistMix(a) } }
+                            itemsIndexed(mixArtists.take(10), key = { i, a -> "$i:${a.id}" }) { _, a -> MixCard(a) { actions.artistMix(a) } }
                         }
                     }
                 }
@@ -437,25 +465,12 @@ private fun DriftHome(
     }
 }
 
-private sealed class Shortcut {
-    data class A(val album: AlbumID3) : Shortcut()
-    data class P(val playlist: Playlist) : Shortcut()
-}
-
-private fun buildShortcuts(recent: List<AlbumID3>, playlists: List<Playlist>): List<Shortcut> {
-    val out = mutableListOf<Shortcut>()
-    playlists.take(2).forEach { out += Shortcut.P(it) }
-    recent.forEach { if (out.size < 8) out += Shortcut.A(it) }
-    playlists.drop(2).forEach { if (out.size < 8) out += Shortcut.P(it) }
-    return out
-}
-
 private fun albumRow(scope: androidx.compose.foundation.lazy.LazyListScope, @StringRes title: Int, subtitle: String?, albums: List<AlbumID3>, actions: HomeActions, moreKey: String? = null) {
     if (albums.isEmpty()) return
     scope.item(key = "albums:$title") {
         Section(stringResource(title), subtitle, moreKey?.let { k -> { actions.openAlbumList(k) } }) {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                itemsIndexed(albums, key = { i, a -> "$i:${a.id}" }) { _, a -> AlbumCard(a) { actions.openAlbum(a) } }
+                itemsIndexed(albums, key = { i, a -> "$i:${a.id}" }) { _, a -> AlbumCard(a, onLongClick = { actions.albumMenu(a) }) { actions.openAlbum(a) } }
             }
         }
     }
@@ -463,31 +478,20 @@ private fun albumRow(scope: androidx.compose.foundation.lazy.LazyListScope, @Str
 
 // ---------------------------------------------------------------- pieces
 
+/** The last cover, blurred and faint behind the top of the page: what the glass panel lets through. */
 @kotlin.OptIn(ExperimentalGlideComposeApi::class)
 @Composable
-private fun Aurora(coverId: String?) {
-    val t = rememberInfiniteTransition(label = "aurora")
-    val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Reverse), label = "p")
-    Box(Modifier.fillMaxWidth().height(460.dp)) {
-        if (coverId != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            GlideImage(
-                model = CustomGlideRequest.createUrl(coverId, 200),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().blur(90.dp),
-                alpha = 0.55f,
-            )
-        }
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width; val h = size.height
-            drawRect(Brush.radialGradient(listOf(Accent.copy(alpha = .35f), Color.Transparent),
-                center = Offset(w * (0.15f + 0.25f * p), h * 0.25f), radius = w * 0.7f))
-            drawRect(Brush.radialGradient(listOf(Violet.copy(alpha = .30f), Color.Transparent),
-                center = Offset(w * (0.95f - 0.3f * p), h * (0.15f + 0.2f * p)), radius = w * 0.6f))
-            drawRect(Brush.radialGradient(listOf(Cyan.copy(alpha = .18f), Color.Transparent),
-                center = Offset(w * 0.6f, h * (0.55f - 0.15f * p)), radius = w * 0.5f))
-            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Bg), startY = h * 0.35f, endY = h))
-        }
+private fun CoverWash(coverId: String?) {
+    if (coverId == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    Box(Modifier.fillMaxWidth().height(420.dp)) {
+        GlideImage(
+            model = CustomGlideRequest.createUrl(coverId, 200),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().blur(90.dp),
+            alpha = if (DriftPalette.dark) 0.30f else 0.22f,
+        )
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Bg.copy(alpha = 0.2f), 1f to Bg)))
     }
 }
 
@@ -501,27 +505,22 @@ private fun TopBar(filter: Filter, onFilter: (Filter) -> Unit, onAvatar: () -> U
         val settingsLabel = stringResource(R.string.lite_settings)
         Box(
             Modifier.minimumInteractiveComponentSize().size(36.dp).clip(CircleShape)
-                .background(Brush.linearGradient(listOf(Accent, Cyan, Violet)))
+                .background(DriftPalette.cardHi)
                 .clickable(role = Role.Button, onClick = onAvatar)
                 .clearAndSetSemantics { contentDescription = settingsLabel },
             contentAlignment = Alignment.Center,
-        ) {
-            Box(Modifier.size(32.dp).clip(CircleShape).background(Bg), contentAlignment = Alignment.Center) {
-                Text(name.take(1).uppercase(), color = TextHi, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            }
-        }
+        ) { Text(name.take(1).uppercase(), color = TextHi, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
         Spacer(Modifier.width(10.dp))
         LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(Filter.entries.toList()) { f ->
                 val sel = f == filter
                 Box(
                     Modifier.clip(RoundedCornerShape(50))
-                        .background(if (sel) Accent else Glass)
-                        .border(1.dp, if (sel) Color.Transparent else GlassBorder, RoundedCornerShape(50))
+                        .background(if (sel) TextHi else ChipFill)
                         .selectable(selected = sel, role = Role.Tab) { onFilter(if (sel && f != Filter.ALL) Filter.ALL else f) }
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    Text(stringResource(f.label), color = if (sel) Color.Black else TextHi, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(f.label), color = if (sel) Bg else TextHi, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -539,85 +538,107 @@ private fun Greeting() {
     val u = com.eddyizm.tempus.util.Preferences.getUser().orEmpty().substringBefore('@').trim()
     val g = if (u.isEmpty()) stringResource(R.string.drift_home_hello) else stringResource(R.string.drift_home_hello_name, u.replaceFirstChar { it.titlecase() })
     Text(
-        g, color = TextHi, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Display,
+        g, color = TextHi, fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFamily = Display,
         letterSpacing = (-0.5).sp, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 14.dp),
     )
 }
 
-@kotlin.OptIn(ExperimentalGlideComposeApi::class)
+/** Glass panel under the greeting: the favorites, then a few suggestions, in two rows that scroll sideways. */
 @Composable
-private fun ShortcutGrid(items: List<Shortcut>, actions: HomeActions) {
-    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { s ->
-                    val (title, cover, click) = when (s) {
-                        is Shortcut.A -> Triple(s.album.name ?: "", s.album.coverArtId, { actions.openAlbum(s.album) })
-                        is Shortcut.P -> Triple(s.playlist.name ?: "", s.playlist.coverArtId, { actions.openPlaylist(s.playlist) })
-                    }
-                    Row(
-                        Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(6.dp))
-                            .background(Glass).border(1.dp, GlassBorder, RoundedCornerShape(6.dp))
-                            .clickable(onClick = click),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Cover(cover, Modifier.size(56.dp))
-                        Text(
-                            title, color = TextHi, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                        )
-                    }
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+private fun FavoritesPanel(tiles: List<HomeTile>, actions: HomeActions) {
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(shape)
+            .background(Panel).border(0.5.dp, GlassBorder, shape)
+            .padding(vertical = 12.dp),
+    ) {
+        if (tiles.any { it.favorite }) Row(Modifier.padding(start = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ds_heart), null, tint = Accent, modifier = Modifier.size(16.dp))
+            Text(stringResource(R.string.drift_fav_title), color = TextHi, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+        }
+        val rows = if (tiles.size > 1) 2 else 1
+        androidx.compose.foundation.layout.BoxWithConstraints {
+            // two and a bit columns on a phone: the cut tile says that the panel scrolls
+            val tile = if (tiles.size > 4) minOf((maxWidth - 32.dp) / 2.25f, 200.dp) else (maxWidth - 32.dp) / 2
+            LazyHorizontalGrid(
+                rows = GridCells.Fixed(rows), modifier = Modifier.fillMaxWidth().height(if (rows == 2) 120.dp else 56.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(tiles.size, key = { tiles[it].key }) { FavoriteTile(tiles[it], Modifier.width(tile), actions) }
             }
         }
     }
 }
 
-@kotlin.OptIn(ExperimentalGlideComposeApi::class)
+@Composable
+private fun FavoriteTile(t: HomeTile, modifier: Modifier, actions: HomeActions) {
+    var menu by remember { mutableStateOf(false) }
+    val (title, cover) = when (t) {
+        is HomeTile.A -> t.album.name.orEmpty() to t.album.coverArtId
+        is HomeTile.P -> t.playlist.name.orEmpty() to t.playlist.coverArtId
+    }
+    Box(modifier) {
+        Row(
+            Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(10.dp))
+                .background(ChipFill)
+                .combinedClickable(onLongClick = { menu = true }) {
+                    when (t) {
+                        is HomeTile.A -> actions.openAlbum(t.album)
+                        is HomeTile.P -> actions.openPlaylist(t.playlist)
+                    }
+                },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Cover(cover, Modifier.size(56.dp))
+            Text(
+                title, color = TextHi, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+            )
+            if (t.favorite) androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ds_heart), null,
+                tint = Accent, modifier = Modifier.padding(end = 8.dp).size(12.dp))
+        }
+        androidx.compose.material3.DropdownMenu(menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(14.dp), containerColor = DriftPalette.surface) {
+            @Composable
+            fun entry(@StringRes label: Int, action: () -> Unit) = androidx.compose.material3.DropdownMenuItem(
+                text = { Text(stringResource(label), color = TextHi, fontSize = 15.sp) }, onClick = { menu = false; action() })
+            entry(if (t.favorite) R.string.drift_fav_remove else R.string.drift_fav_add) { actions.favorite(t) }
+            entry(R.string.drift_home_hide) { actions.removeFromHome(t) }
+            entry(R.string.drift_home_more) {
+                when (t) {
+                    is HomeTile.A -> actions.albumMenu(t.album)
+                    is HomeTile.P -> actions.playlistMenu(t.playlist)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun HeroRadio(seed: Child, onPlay: () -> Unit) {
-    val t = rememberInfiniteTransition(label = "glow")
-    // read only in the layer block below: the pulse must not recompose the card on every frame
-    val glow = t.animateFloat(0.35f, 0.8f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "g")
-    val glowColor = Accent
-    Box(
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 28.dp).fillMaxWidth().height(190.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .border(1.dp, Brush.linearGradient(listOf(Accent.copy(alpha = .7f), Violet.copy(alpha = .5f), Cyan.copy(alpha = .4f))), RoundedCornerShape(20.dp))
-            .clickable(onClick = onPlay),
+    Row(
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 28.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp)).background(DriftPalette.card).clickable(onClick = onPlay).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Cover(seed.coverArtId, Modifier.fillMaxSize().then(if (Build.VERSION.SDK_INT >= 31) Modifier.blur(24.dp) else Modifier))
-        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xE60B0B0F), Color(0x660B0B0F)))))
-        Column(Modifier.padding(20.dp).align(Alignment.CenterStart)) {
-            Text("DRIFT RADIO", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.drift_home_start_radio), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 28.sp)
-            Spacer(Modifier.height(6.dp))
+        Cover(seed.coverArtId, Modifier.size(76.dp).clip(RoundedCornerShape(10.dp)))
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text("Drift Radio", color = TextLo, fontSize = 13.sp)
+            Text(stringResource(R.string.drift_home_start_radio), color = TextHi, fontSize = 19.sp, fontWeight = FontWeight.Bold, lineHeight = 24.sp)
             Text(
-                stringResource(R.string.drift_home_radio_from, seed.title ?: "?", seed.artist ?: ""), color = OnImageLo, fontSize = 13.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(220.dp),
+                stringResource(R.string.drift_home_radio_from, seed.title ?: "?", seed.artist ?: ""), color = TextLo, fontSize = 13.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Box(
-            Modifier.align(Alignment.BottomEnd).padding(18.dp).size(56.dp)
-                .graphicsLayer {
-                    shadowElevation = 24.dp.toPx() * glow.value
-                    shape = CircleShape
-                    clip = true
-                    ambientShadowColor = glowColor
-                    spotShadowColor = glowColor
-                }
-                .background(Accent),
-            contentAlignment = Alignment.Center,
-        ) { PlayGlyph(Color.Black) }
+        Box(Modifier.size(44.dp).clip(CircleShape).background(Accent), contentAlignment = Alignment.Center) {
+            PlayGlyph(Color(com.eddyizm.tempus.helper.DriftAccent.onAccent()))
+        }
     }
 }
 
 @Composable
 private fun PlayGlyph(color: Color) {
-    Canvas(Modifier.size(20.dp)) {
+    Canvas(Modifier.size(15.dp)) {
         val p = Path().apply {
             moveTo(size.width * 0.2f, 0f); lineTo(size.width, size.height / 2); lineTo(size.width * 0.2f, size.height); close()
         }
@@ -631,14 +652,16 @@ private fun Section(title: String, subtitle: String?, onMore: (() -> Unit)? = nu
         Row(
             Modifier.fillMaxWidth().then(if (onMore != null) Modifier.clickable(onClick = onMore) else Modifier)
                 .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.Bottom,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f, fill = false)) {
                 if (subtitle != null) Text(subtitle, color = TextLo, fontSize = 13.sp)
-                Text(title, color = TextHi, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp)
+                Text(title, color = TextHi, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
             }
-            if (onMore != null) Text(stringResource(R.string.drift_home_show_all), color = TextLo, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(bottom = 4.dp))
+            if (onMore != null) {
+                val more = stringResource(R.string.drift_home_show_all)
+                Text("›", color = TextLo, fontSize = 26.sp, lineHeight = 26.sp, modifier = Modifier.padding(start = 8.dp).semantics { contentDescription = more })
+            }
         }
         content()
     }
@@ -661,9 +684,9 @@ private fun Cover(id: String?, modifier: Modifier) {
 }
 
 @Composable
-private fun AlbumCard(a: AlbumID3, onClick: () -> Unit) {
-    Column(Modifier.width(148.dp).clickable(onClick = onClick)) {
-        Cover(a.coverArtId, Modifier.size(148.dp).clip(RoundedCornerShape(8.dp)))
+private fun AlbumCard(a: AlbumID3, onLongClick: () -> Unit, onClick: () -> Unit) {
+    Column(Modifier.width(148.dp).combinedClickable(onLongClick = onLongClick, onClick = onClick)) {
+        Cover(a.coverArtId, Modifier.size(148.dp).clip(RoundedCornerShape(10.dp)))
         Spacer(Modifier.height(8.dp))
         Text(a.name ?: "", color = TextHi, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
@@ -677,23 +700,14 @@ private fun AlbumCard(a: AlbumID3, onClick: () -> Unit) {
 private val mixColors get() = listOf(Accent, Cyan, Violet, Color(0xFFF59E0B), Color(0xFFF43F5E), Color(0xFF3B82F6))
 
 @Composable
-private fun MixCard(a: ArtistID3, index: Int, onClick: () -> Unit) {
-    val c = mixColors[index.mod(mixColors.size)]
+private fun MixCard(a: ArtistID3, onClick: () -> Unit) {
     Column(Modifier.width(156.dp).clickable(onClick = onClick)) {
-        Box(Modifier.size(156.dp).clip(RoundedCornerShape(10.dp))) {
+        Box(Modifier.size(156.dp).clip(RoundedCornerShape(12.dp))) {
             Cover(a.coverArtId, Modifier.fillMaxSize())
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, c.copy(alpha = .85f)))))
-            // dark scrim under the label: white on the cyan/amber end of the gradient alone is about 2:1
-            Box(Modifier.fillMaxWidth().height(64.dp).align(Alignment.BottomCenter)
-                .background(Brush.verticalGradient(0f to Color.Transparent, 0.4f to Color(0x80000000), 1f to Color(0x80000000))))
-            Box(Modifier.fillMaxWidth().height(4.dp).align(Alignment.BottomCenter).background(c))
-            Text(
-                stringResource(R.string.fixf_mix), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.align(Alignment.BottomStart).padding(10.dp),
-            )
         }
         Spacer(Modifier.height(8.dp))
-        Text(stringResource(R.string.drift_home_mix_similar, a.name ?: ""), color = TextLo, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(a.name ?: "", color = TextHi, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(stringResource(R.string.fixf_mix), color = TextLo, fontSize = 12.sp, maxLines = 1)
     }
 }
 
@@ -702,8 +716,7 @@ private fun ArtistBubble(a: ArtistID3, onClick: () -> Unit) {
     Column(Modifier.width(112.dp).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.size(112.dp).clip(CircleShape)
-                .border(2.dp, Brush.sweepGradient(listOf(Accent, Cyan, Violet, Accent)), CircleShape)
-                .padding(4.dp).clip(CircleShape),
+                .border(0.5.dp, GlassBorder, CircleShape),
         ) { Cover(a.coverArtId, Modifier.fillMaxSize()) }
         Spacer(Modifier.height(8.dp))
         Text(a.name ?: "", color = TextHi, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -716,7 +729,7 @@ private fun SongRow(s: Child, onClick: () -> Unit) {
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Cover(s.coverArtId, Modifier.size(52.dp).clip(RoundedCornerShape(4.dp)))
+        Cover(s.coverArtId, Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)))
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             Text(s.title ?: "", color = TextHi, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(s.artist ?: "", color = TextLo, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -726,26 +739,19 @@ private fun SongRow(s: Child, onClick: () -> Unit) {
 
 
 @Composable
-private fun MadeForYouCard(p: Playlist, index: Int, onClick: () -> Unit) {
+private fun MadeForYouCard(p: Playlist, index: Int, onLongClick: () -> Unit, onClick: () -> Unit) {
     val c = mixColors[index.mod(mixColors.size)]
     val title = (p.name ?: "").removePrefix(com.eddyizm.tempus.helper.DriftMixes.PREFIX)
-    Column(Modifier.width(156.dp).clickable(onClick = onClick)) {
-        Box(Modifier.size(156.dp).clip(RoundedCornerShape(10.dp))) {
+    Column(Modifier.width(156.dp).combinedClickable(onLongClick = onLongClick, onClick = onClick)) {
+        Box(Modifier.size(156.dp).clip(RoundedCornerShape(12.dp))) {
             Cover(p.coverArtId, Modifier.fillMaxSize())
-            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(c.copy(alpha = .55f), Color(0xCC0B0B0F)))))
-            Box(Modifier.fillMaxWidth().height(4.dp).align(Alignment.BottomCenter).background(c))
-            PlayGlyphSmall(Modifier.align(Alignment.TopStart).padding(10.dp))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c.copy(alpha = .20f), Color(0xB3000000)))))
             Text(title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 21.sp,
                 modifier = Modifier.align(Alignment.BottomStart).padding(10.dp))
         }
         Spacer(Modifier.height(8.dp))
         Text(pluralStringResource(R.plurals.lite_tracks, p.songCount, p.songCount), color = TextLo, fontSize = 12.sp, maxLines = 1)
     }
-}
-
-@Composable
-private fun PlayGlyphSmall(modifier: Modifier) {
-    Text("d", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black, modifier = modifier)
 }
 
 @kotlin.OptIn(ExperimentalGlideComposeApi::class)
