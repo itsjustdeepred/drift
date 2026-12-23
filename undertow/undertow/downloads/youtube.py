@@ -8,12 +8,13 @@ import site
 import subprocess
 import sys
 import sysconfig
+import tempfile
 from pathlib import Path
 from urllib.parse import quote
 
 from .. import config
 from ..jobs import progress
-from ..util import is_variant, tokens_match, withext
+from ..util import is_variant, place, tokens_match, withext
 
 log = logging.getLogger("undertow.youtube")
 
@@ -75,22 +76,25 @@ def pick(meta: dict) -> str | None:
 
 
 def download(video_id: str, dest_stem: Path, job: dict | None = None) -> Path:
+    """Download into a temporary folder and move the finished file to dest_stem + extension: a failed
+    download or conversion must not leave anything in the library."""
     import yt_dlp
     yt = config.get().downloads.youtube
-    dest_stem.parent.mkdir(parents=True, exist_ok=True)
-    opts = _base_opts() | {
-        "format": yt.format,
-        "outtmpl": str(dest_stem) + ".%(ext)s",
-        "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": yt.codec}],
-        "progress_hooks": [lambda d: progress(job, (d.get("downloaded_bytes") or 0) * 100 / (d.get("total_bytes") or d.get("total_bytes_estimate") or 1))
-                           if d.get("status") == "downloading" else None],
-    }
-    with yt_dlp.YoutubeDL(opts) as y:
-        y.download([f"https://music.youtube.com/watch?v={video_id}"])
-    for ext in ("opus", "m4a", "webm", "mp3", "ogg", "flac"):
-        p = withext(dest_stem, "." + ext)
-        if p.exists():
-            return p
+    config.DATA.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="yt-", dir=config.DATA) as tmp:
+        opts = _base_opts() | {
+            "format": yt.format,
+            "outtmpl": f"{tmp}/audio.%(ext)s",
+            "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": yt.codec}],
+            "progress_hooks": [lambda d: progress(job, (d.get("downloaded_bytes") or 0) * 100 / (d.get("total_bytes") or d.get("total_bytes_estimate") or 1))
+                               if d.get("status") == "downloading" else None],
+        }
+        with yt_dlp.YoutubeDL(opts) as y:
+            y.download([f"https://music.youtube.com/watch?v={video_id}"])
+        for ext in ("opus", "m4a", "webm", "mp3", "ogg", "flac"):
+            p = Path(tmp) / f"audio.{ext}"
+            if p.exists():
+                return place(p, withext(dest_stem, "." + ext))
     raise RuntimeError("yt-dlp did not produce a file")
 
 

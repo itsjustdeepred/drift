@@ -1,8 +1,12 @@
 """Small string and path helpers shared by the matching and download code."""
 from __future__ import annotations
 
+import contextlib
+import os
 import re
+import shutil
 import unicodedata
+import uuid
 from pathlib import Path
 
 AUDIO_EXTS = ("flac", "mp3", "opus", "m4a", "ogg", "webm", "wav", "aiff", "alac", "ape", "wv")
@@ -35,6 +39,24 @@ def safe(s: str) -> str:
 def withext(stem: Path, ext: str) -> Path:
     """stem + extension. Not with_suffix(), which cuts titles containing a dot ("Mr. Brightside")."""
     return stem.parent / (stem.name + ext)
+
+
+def place(src: Path, dst: Path) -> Path:
+    """Move a finished file into the library. `src` is usually on another volume, so this is a copy that
+    can be interrupted: until it is complete it has a name nobody takes for a track."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_name(f".{uuid.uuid4().hex}.part")
+    try:
+        try:
+            os.rename(src, tmp)
+        except OSError:
+            shutil.copy2(src, tmp)
+        os.replace(tmp, dst)
+    finally:
+        tmp.unlink(missing_ok=True)
+    with contextlib.suppress(OSError):      # already gone after a rename; a read-only source stays
+        src.unlink()
+    return dst
 
 
 def existing_audio(stem: Path) -> Path | None:

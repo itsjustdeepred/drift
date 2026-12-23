@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import shutil
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -17,7 +16,7 @@ from pydantic import BaseModel
 from .. import config, lyrics
 from ..deezer import cover, dz
 from ..jobs import find_active, guard, new_job, spawn, update
-from ..util import existing_audio, safe, withext
+from ..util import existing_audio, place, safe, withext
 from . import lidarr, slskd, youtube
 from .tagging import fetch_cover, tag
 
@@ -138,9 +137,7 @@ async def run_track(job: dict, meta: dict):
     try:
         better = await slskd.fetch(meta, job)
         if better:
-            final = withext(stem, better.suffix.lower())
-            final.parent.mkdir(parents=True, exist_ok=True)
-            await asyncio.to_thread(shutil.move, str(better), final)
+            final = await asyncio.to_thread(place, better, withext(stem, better.suffix.lower()))
     except Exception:  # noqa: BLE001  slskd down, odd answer or failed move: keep YouTube
         log.exception("slskd %s - %s", meta["artist"], meta["title"])
         final = None

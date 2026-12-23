@@ -3,8 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from undertow import jobs
-from undertow.downloads import pipeline, slskd
+from undertow import jobs, util
+from undertow.downloads import pipeline, slskd, youtube
+from undertow.util import existing_audio, withext
 
 META = {"title": "Song", "artist": "Artist", "album": "Album", "duration": 200, "cover": None}
 
@@ -203,3 +204,68 @@ def test_self_update_reloads_yt_dlp(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "path", list(sys.path))
     assert youtube.version() == "1"
     assert youtube.self_update() == "2"
+
+
+# ------------------------------------------------------------------ files entering the library
+
+def _fake_ydl(monkeypatch, action):
+    import yt_dlp
+
+    class FakeYDL:
+        def __init__(self, opts):
+            self.tmpl = opts["outtmpl"]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def download(self, urls):
+            action(Path(self.tmpl.replace("%(ext)s", "webm")))
+
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
+
+
+def test_failed_youtube_download_leaves_nothing_in_the_library(monkeypatch, tmp_path):
+    def broken(p):
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"half")
+        raise RuntimeError("conversion failed")
+
+    monkeypatch.setattr(youtube.config, "DATA", tmp_path / "data")
+    _fake_ydl(monkeypatch, broken)
+    stem = tmp_path / "music" / "Artist" / "Artist - Song"
+    with pytest.raises(RuntimeError, match="conversion failed"):
+        youtube.download("vid", stem)
+    assert existing_audio(stem) is None
+    assert not [p for p in tmp_path.rglob("*") if p.is_file()]
+
+
+def test_youtube_download_lands_under_its_exact_name(monkeypatch, tmp_path):
+    monkeypatch.setattr(youtube.config, "DATA", tmp_path / "data")
+    _fake_ydl(monkeypatch, lambda p: p.write_bytes(b"audio"))
+    stem = tmp_path / "music" / "A" / "A - 50% off %(title)s $HOME"
+    assert youtube.download("vid", stem) == stem.with_name(stem.name + ".webm")
+    assert existing_audio(stem).read_bytes() == b"audio"
+
+
+def test_interrupted_copy_is_not_taken_for_a_track(monkeypatch, tmp_path):
+    src = tmp_path / "slskd" / "x.flac"
+    src.parent.mkdir()
+    src.write_bytes(b"complete")
+    stem = tmp_path / "music" / "Artist - Song"
+
+    def other_volume(*a):
+        raise OSError(18, "Invalid cross-device link")
+
+    def disk_full(s, d, **kw):
+        Path(d).write_bytes(b"comp")
+        assert existing_audio(stem) is None         # what a request sees while the copy runs
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(util.os, "rename", other_volume)
+    monkeypatch.setattr(util.shutil, "copy2", disk_full)
+    with pytest.raises(OSError, match="No space"):
+        util.place(src, withext(stem, ".flac"))
+    assert src.exists() and not list(stem.parent.iterdir())

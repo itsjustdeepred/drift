@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import re
+import shutil
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -75,6 +76,8 @@ async def lifespan(_app: FastAPI):
         log.error("UNDERTOW_TOKEN is not set: every API call will be refused")
     if s.downloads.youtube.enabled and s.downloads.youtube.auto_update:
         jobs.spawn(asyncio.to_thread(youtube.self_update))
+    for d in config.DATA.glob("yt-*"):      # downloads cut off by the last stop
+        shutil.rmtree(d, ignore_errors=True)
     for j in jobs.load():
         jobs.spawn(jobs.guard(lidarr.watch, j, j["album_id"]))
     jobs.spawn(scheduler())
