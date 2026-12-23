@@ -2,6 +2,7 @@ package com.eddyizm.tempus.ui.login
 
 import android.content.Intent
 import android.os.Bundle
+import android.security.KeyChain
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -18,6 +19,7 @@ import com.eddyizm.tempus.R
 import com.eddyizm.tempus.databinding.FragmentLoginServerBinding
 import com.eddyizm.tempus.interfaces.SystemCallback
 import com.eddyizm.tempus.model.Server
+import com.eddyizm.tempus.model.ServerContext
 import com.eddyizm.tempus.repository.PlaylistRepository
 import com.eddyizm.tempus.repository.SystemRepository
 import com.eddyizm.tempus.subsonic.jellyfin.JellyfinAuthenticator
@@ -26,12 +28,15 @@ import com.eddyizm.tempus.subsonic.jellyfin.ServerType
 import com.eddyizm.tempus.subsonic.utils.CacheUtil
 import com.eddyizm.tempus.ui.activity.MainActivity
 import com.eddyizm.tempus.util.CustomHeaders
+import com.eddyizm.tempus.util.ServerHeaders
 import com.eddyizm.tempus.viewmodel.ServerViewModel
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 private const val ARG_SINGLE_PAGE_MODE = "single_page_mode"
+private const val STATE_SERVER_ID = "selected_server_id"
 
 class LoginServerFragment : Fragment() {
     private var singlePageMode: Boolean = false
@@ -43,12 +48,14 @@ class LoginServerFragment : Fragment() {
     private lateinit var serverList: List<Server>
     private var selectedServerPosition: Int = 0
     private var isInitialSyncDone = false
+    private var restoredServerId: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         arguments?.let {
             singlePageMode = it.getBoolean(ARG_SINGLE_PAGE_MODE)
         }
+        restoredServerId = savedInstanceState?.getString(STATE_SERVER_ID)
     }
 
     override fun onCreateView(
@@ -60,6 +67,12 @@ class LoginServerFragment : Fragment() {
         init()
 
         return binding.root
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val serverId = if (::serverList.isInitialized) serverList.getOrNull(selectedServerPosition)?.serverId else restoredServerId
+        outState.putString(STATE_SERVER_ID, serverId)
     }
 
     override fun onDestroyView() {
@@ -196,11 +209,25 @@ class LoginServerFragment : Fragment() {
             binding.serversList.setAdapter(adapter)
             // Don't start dropdown with blank item, use the first dummy item
             if (!isInitialSyncDone && serverList.isNotEmpty()) {
-                binding.serversList.setText(serverList[0].serverName, false)
+                if (restoredServerId != null) restoreSelection()
+                binding.serversList.setText(serverList[selectedServerPosition].serverName, false)
                 isInitialSyncDone = true
             }
             updateActions()
         }
+    }
+
+    /** Drift: after a rotation the fields come back by themselves, the server being edited does not. */
+    private fun restoreSelection() {
+        selectedServerPosition = serverList.indexOfFirst { it.serverId == restoredServerId }.coerceAtLeast(0)
+        applyServerTypeUi()
+        val local = binding.serverLocalUrlSwitch.isChecked
+        val cert = binding.serverCertSwitch.isChecked
+        val headers = binding.serverHeadersSwitch.isChecked
+        binding.serverLocalUrlFieldContainer.visibility = if (local) View.VISIBLE else View.GONE
+        binding.serverCertFieldContainer.visibility = if (cert) View.VISIBLE else View.GONE
+        binding.serverHeadersFieldContainer.visibility = if (headers) View.VISIBLE else View.GONE
+        setAdvancedOpen(local || cert || headers || binding.serverPlaintextPassowrd.isChecked)
     }
 
     /**
@@ -224,7 +251,12 @@ class LoginServerFragment : Fragment() {
         binding.serverUserField.setText("")
         binding.serverPasswordField.setText("")
         binding.serverPublicUrlField.setText("")
+        binding.serverPlaintextPassowrd.isChecked = false
+        binding.serverLocalUrlSwitch.isChecked = false
+        binding.serverLocalUrlFieldContainer.visibility = View.GONE
         binding.serverLocalUrlField.setText("")
+        binding.serverCertSwitch.isChecked = false
+        binding.serverCertFieldContainer.visibility = View.GONE
         binding.serverCertField.setText("")
         binding.serverHeadersSwitch.isChecked = false
         binding.serverHeadersFieldContainer.visibility = View.GONE
@@ -249,6 +281,8 @@ class LoginServerFragment : Fragment() {
             binding.serverLocalUrlFieldContainer.visibility = View.VISIBLE
             binding.serverLocalUrlField.setText(localAddress)
         } else {
+            binding.serverLocalUrlSwitch.isChecked = false
+            binding.serverLocalUrlFieldContainer.visibility = View.GONE
             binding.serverLocalUrlField.setText("") // migrate old null to string
         }
 
@@ -259,6 +293,8 @@ class LoginServerFragment : Fragment() {
             binding.serverCertFieldContainer.visibility = View.VISIBLE
             binding.serverCertField.setText(clientCert)
         } else {
+            binding.serverCertSwitch.isChecked = false
+            binding.serverCertFieldContainer.visibility = View.GONE
             binding.serverCertField.setText("") // migrate old null to string
         }
 
@@ -343,6 +379,12 @@ class LoginServerFragment : Fragment() {
     }
 
     fun initClientCertSwitch() {
+        // Drift: Android lets the app use a certificate only after it is picked in the system window: typing its name is not enough
+        binding.serverCertField.setOnClickListener {
+            KeyChain.choosePrivateKeyAlias(requireActivity(), { alias ->
+                if (alias != null) activity?.runOnUiThread { _binding?.serverCertField?.setText(alias) }
+            }, null, null, null, null)
+        }
         binding.serverCertSwitch.setOnClickListener {
             if (binding.serverCertSwitch.isChecked) {
                 binding.serverCertFieldContainer.visibility = View.VISIBLE
@@ -406,8 +448,8 @@ class LoginServerFragment : Fragment() {
             if (!inputSanitization()) return@setOnClickListener
 
             var serverId: String
-            if (selectedServerPosition == 0) { // New server, we use db_row_total+1 as primary key
-                serverId = (serverList.count() + 1).toString()
+            if (selectedServerPosition == 0) { // New server: a count would repeat an id after a delete, and the insert replaces
+                serverId = UUID.randomUUID().toString()
             } else { // Known server, we use its original primary key (whatever it is set to)
                 serverId = serverList[selectedServerPosition].serverId
             }
@@ -418,8 +460,8 @@ class LoginServerFragment : Fragment() {
                 serverName = binding.serverNameField.text.toString(),
                 username = binding.serverUserField.text.toString(),
                 password = binding.serverPasswordField.text.toString(),
-                address = binding.serverPublicUrlField.text.toString(),
-                localAddress = binding.serverLocalUrlField.text.toString(),
+                address = binding.serverPublicUrlField.text.toString().trim(),
+                localAddress = binding.serverLocalUrlField.text.toString().trim(),
                 timestamp = System.currentTimeMillis(),
                 isLowSecurity = binding.serverPlaintextPassowrd.isChecked && serverType == ServerType.SUBSONIC,
                 clientCert = binding.serverCertField.text.toString(),
@@ -455,7 +497,7 @@ class LoginServerFragment : Fragment() {
         Thread {
             val result = runCatching {
                 JellyfinAuthenticator.authenticate(server.address, server.serverType, server.username,
-                    server.password, buildAuthClient())
+                    server.password, buildAuthClient(server))
             }
             activity?.runOnUiThread {
                 _binding?.createOrUpdateButton?.isEnabled = true
@@ -476,10 +518,13 @@ class LoginServerFragment : Fragment() {
         }.start()
     }
 
-    private fun buildAuthClient(): OkHttpClient {
+    private fun buildAuthClient(server: Server): OkHttpClient {
+        // the headers in the form: the server is not the one in use yet
+        val context = ServerContext(listOf(server.address, server.localAddress), server.customHeaders)
         val builder = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
+            .addNetworkInterceptor(ServerHeaders.Interceptor { url -> ServerHeaders.getHeadersForUrl(url, context) })
         com.eddyizm.tempus.util.ClientCertManager.sslSocketFactory?.let {
             builder.sslSocketFactory(it, com.eddyizm.tempus.util.ClientCertManager.trustManager)
         }
@@ -536,7 +581,7 @@ class LoginServerFragment : Fragment() {
             binding.serverLocalUrlField.error = errMsgEmpty
             return false
         } else if (binding.serverLocalUrlSwitch.isChecked
-            && !urlSanitization(binding.serverLocalUrlField.text.toString())
+            && !urlSanitization(binding.serverLocalUrlField.text.toString().trim())
         ) {
             binding.serverLocalUrlField.error = errMsgUrl
             return false
@@ -573,7 +618,7 @@ class LoginServerFragment : Fragment() {
             username = binding.serverUserField.text.toString(),
             password = typedPassword.ifEmpty { base?.password ?: "" },
             address = binding.serverPublicUrlField.text.toString().trim(),
-            localAddress = binding.serverLocalUrlField.text.toString(),
+            localAddress = binding.serverLocalUrlField.text.toString().trim(),
             timestamp = System.currentTimeMillis(),
             isLowSecurity = binding.serverPlaintextPassowrd.isChecked && selectedServerType() == ServerType.SUBSONIC,
             clientCert = binding.serverCertField.text.toString(),
@@ -590,7 +635,7 @@ class LoginServerFragment : Fragment() {
             Toast.makeText(context, getString(R.string.la_server_toast_connection_testing), Toast.LENGTH_SHORT).show()
             Thread {
                 val result = runCatching {
-                    JellyfinAuthenticator.authenticate(server.address, server.serverType, server.username, server.password, buildAuthClient())
+                    JellyfinAuthenticator.check(server.address, server.serverType, server.username, server.password, buildAuthClient(server))
                 }
                 activity?.runOnUiThread {
                     result.onSuccess { showTestResult(R.string.la_server_toast_connection_success, null, Toast.LENGTH_SHORT) }

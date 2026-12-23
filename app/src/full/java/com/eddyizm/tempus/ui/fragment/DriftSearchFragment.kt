@@ -295,8 +295,7 @@ private inline fun <T> catching(block: () -> T): Result<T> =
 
 private fun libSearch(q: String): LibResult {
     val r = App.getSubsonicClientInstance(false).searchingClient.search3(q, 20, 0, 12, 0, 8, 0).execute()
-    if (!r.isSuccessful) error("HTTP ${r.code()}")
-    val s = r.body()?.subsonicResponse?.searchResult3
+    val s = com.eddyizm.tempus.helper.ServerPlaylists.checked(r).body()?.subsonicResponse?.searchResult3
     return LibResult(s?.artists.orEmpty(), s?.albums.orEmpty(), s?.songs.orEmpty())
 }
 

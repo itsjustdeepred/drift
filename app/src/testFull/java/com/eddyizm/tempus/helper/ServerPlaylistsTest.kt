@@ -22,5 +22,15 @@ class ServerPlaylistsTest {
     }
 
     @Test
+    fun anErrorCarriesTheMessageOfTheServer() {
+        val wrongPassword = answer("""{"subsonic-response":{"status":"failed","error":{"code":40,"message":"Wrong"}}}""")
+        assertEquals("Wrong", assertThrows(IOException::class.java) { ServerPlaylists.checked(wrongPassword) }.message)
+        val down = Response.error<ApiResponse>(503, "".toResponseBody(null))
+        assertEquals("HTTP 503", assertThrows(IOException::class.java) { ServerPlaylists.checked(down) }.message)
+        val empty = answer("""{"subsonic-response":{"status":"ok","albumList2":{}}}""")
+        assertEquals(empty, ServerPlaylists.checked(empty))
+    }
+
+    @Test
     fun noPlaylistsYet() = assertEquals(0, ServerPlaylists.of(answer("""{"subsonic-response":{"status":"ok","playlists":{}}}""")).size)
 }

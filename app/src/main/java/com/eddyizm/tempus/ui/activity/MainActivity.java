@@ -164,6 +164,11 @@ public class MainActivity extends BaseActivity {
 
         isLandscape = (getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE);
 
+        // Drift: reopened from recents or recreated, Android hands back the intent that opened the app the first time:
+        // a voice request or a notification already handled then must not run again
+        if (savedInstanceState != null || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0)
+            setIntent(new Intent(this, MainActivity.class));
+
         init();
         checkConnectionType();
         getOpenSubsonicExtensions();
@@ -611,6 +616,9 @@ public class MainActivity extends BaseActivity {
         recreateDestinations = null;
         recreateArgs = null;
         if (ids == null || navController == null) return;
+        // the restored back stack already has the screens, unless the saved state was dropped (then this is home)
+        androidx.navigation.NavDestination current = navController.getCurrentDestination();
+        if (current == null || current.getId() != R.id.homeFragment) return;
         for (int i = 0; i < ids.length; i++) {
             try { navController.navigate(ids[i], args[i]); } catch (RuntimeException e) { break; }
         }
