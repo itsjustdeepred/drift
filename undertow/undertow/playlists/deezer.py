@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import httpx
+from fastapi import HTTPException
 
 from .. import config
 
@@ -42,6 +43,8 @@ async def fetch(pid: str) -> dict:
         while len(tracks) < cap:
             page = (await c.get(f"https://api.deezer.com/playlist/{pid}/tracks",
                                 params={"index": index, "limit": min(100, cap - len(tracks))})).json()
+            if "error" in page:     # e.g. the request quota: a shortened list would replace the user's copy
+                raise HTTPException(502, f"Deezer playlist {pid}: incomplete answer, try again later")
             data = page.get("data") or []
             for t in data:
                 if not t.get("readable", True) and not t.get("title"):

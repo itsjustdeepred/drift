@@ -68,3 +68,21 @@ def test_bulk_view_with_pruned_job():
     v = catalog.view(st)
     assert [t["state"] for t in v["tracks"]] == ["done", "not_found"]
     assert v["progress"] == 100.0 and not v["active"] and "final" not in v
+
+
+def test_deezer_error_on_a_later_page_is_not_a_shorter_playlist(monkeypatch):
+    def handler(req: httpx.Request) -> httpx.Response:
+        if not req.url.path.endswith("/tracks"):
+            return httpx.Response(200, json={"title": "Mine"})
+        if req.url.params["index"] == "0":
+            return httpx.Response(200, json={"next": "x", "data": [
+                {"id": i, "title": f"T{i}", "artist": {"name": "A"}} for i in range(100)]})
+        return httpx.Response(200, json={"error": {"type": "Exception", "message": "Quota limit exceeded", "code": 4}})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(catalog.dzp.httpx, "AsyncClient",
+                        lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(catalog, "_cache", {})
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(catalog.fetch("deezer:42"))
+    assert e.value.status_code == 502 and catalog._cache == {}
