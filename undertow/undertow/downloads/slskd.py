@@ -115,7 +115,13 @@ async def _search_and_get(c: httpx.AsyncClient, sid: str, meta: dict, job: dict 
     ext = f["filename"].rsplit(".", 1)[-1].upper()
     while time.time() < deadline:
         await asyncio.sleep(5)
-        d = (await c.get(f"/transfers/downloads/{user_path}")).json()
+        try:
+            r = await c.get(f"/transfers/downloads/{user_path}")
+            r.raise_for_status()
+            d = r.json()
+        except (httpx.HTTPError, ValueError) as e:      # the transfer goes on by itself: ask again
+            log.info("slskd did not answer about the transfer: %s", str(e) or type(e).__name__)
+            continue
         for dr in d.get("directories", []):
             for x in dr.get("files", []):
                 if x["filename"] != f["filename"]:

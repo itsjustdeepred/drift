@@ -1,6 +1,7 @@
 import asyncio
 from pathlib import Path
 
+import httpx
 import pytest
 
 from undertow import jobs, util
@@ -54,6 +55,47 @@ def test_slskd_limiter(monkeypatch):
     asyncio.run(main())
     limit = slskd.config.get().downloads.slskd.max_concurrent
     assert 1 <= peak <= limit and slskd._running == 0
+
+
+def test_slskd_transfer_survives_a_missed_answer(monkeypatch, tmp_path):
+    (tmp_path / "Album").mkdir()
+    (tmp_path / "Album" / "Artist - Song.flac").write_bytes(b"x")
+    remote = "Music\\Album\\Artist - Song.flac"
+    answers = [httpx.ReadTimeout("slow"), httpx.Response(502, text="bad gateway"),
+               httpx.Response(200, json={"directories": [{"files": [
+                   {"id": "1", "filename": remote, "state": "Completed, Succeeded"}]}]})]
+
+    def handler(req):
+        path = req.url.path
+        if path.endswith("/responses"):
+            return httpx.Response(200, json=[{"username": "u", "files": [
+                {"filename": remote, "size": 1, "length": 200}]}])
+        if path.startswith("/searches"):
+            return httpx.Response(200, json={"isComplete": True})
+        if req.method == "POST":
+            return httpx.Response(201)
+        a = answers.pop(0)
+        if isinstance(a, Exception):
+            raise a
+        return a
+
+    async def no_wait(_):
+        pass
+
+    s = slskd.config.get().model_copy(deep=True)
+    s.downloads.slskd.downloads_dir = str(tmp_path)
+    monkeypatch.setattr(slskd.asyncio, "sleep", no_wait)
+
+    async def main():
+        token = slskd.config.override(s)
+        try:
+            async with httpx.AsyncClient(base_url="http://slskd", transport=httpx.MockTransport(handler)) as c:
+                return await slskd._search_and_get(c, "sid", META, None)
+        finally:
+            slskd.config.override_reset(token)
+
+    assert asyncio.run(main()) == tmp_path / "Album" / "Artist - Song.flac"
+    assert not answers
 
 
 # ------------------------------------------------------------------ jobs
