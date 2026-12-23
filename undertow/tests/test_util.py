@@ -1,5 +1,5 @@
 from undertow import library
-from undertow.util import clean_title, is_variant, norm, tokens_match
+from undertow.util import clean_title, is_variant, norm, safe, tokens_match
 
 
 def test_norm_latin_unchanged():
@@ -50,3 +50,9 @@ def test_match_latin_still_works():
     lib = _lib(("a", "Halo - 2009 Remaster", "Beyoncé"))
     assert library.match({"title": "Halo", "artists": ["Beyonce"], "duration": 205}, lib) == "a"
     assert library.match({"title": "Halo", "artists": ["Other"], "duration": 205}, lib) is None
+
+
+def test_safe_fits_in_a_file_name():
+    assert safe("Artist - " + "x" * 200) == ("Artist - " + "x" * 200)[:120]
+    long = safe("\u591c" * 120)
+    assert len((long + ".flac").encode()) <= 255 and set(long) == {"\u591c"}

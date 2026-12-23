@@ -32,8 +32,10 @@ def clean_title(t: str) -> str:
 
 
 def safe(s: str) -> str:
-    """A string usable as a single path component."""
-    return re.sub(r'[\\/:*?"<>|]+', "_", s or "").strip(" .")[:120] or "_"
+    """A string usable as a single path component. File systems count bytes (255 at most, extension
+    included), and a Japanese or Chinese character takes three."""
+    s = re.sub(r'[\\/:*?"<>|]+', "_", s or "").strip(" .")[:120]
+    return s.encode(errors="ignore")[:240].decode(errors="ignore") or "_"
 
 
 def withext(stem: Path, ext: str) -> Path:
