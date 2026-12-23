@@ -158,7 +158,8 @@ class Library:
         return (t["artist"].split(" • ")[0].lower(), title)
 
 
-def similar(mid: str, n: int = 10) -> list[tuple[str, float]]:
+def similar(mid: str, n: int = 10) -> list[tuple[str, float]] | None:
+    """Tracks that sound like `mid`; None if AudioMuse did not answer."""
     s = config.get().mixes
     if not s.audiomuse_url:
         return []
@@ -169,7 +170,16 @@ def similar(mid: str, n: int = 10) -> list[tuple[str, float]]:
             return [(x["item_id"], float(x.get("distance") or 0)) for x in json.load(r)]
     except Exception as e:  # noqa: BLE001
         log.warning("audiomuse %s: %s", mid, e)
-        return []
+        # 400 and 404 are answers: a track it has not analysed
+        return [] if isinstance(e, urllib.error.HTTPError) and e.code in (400, 404) else None
+
+
+def _last_mix(user: str, key: str) -> dict | None:
+    try:
+        with open(out_path(user)) as f:
+            return next((m for m in json.load(f)["mixes"] if m["key"] == key), None)
+    except (OSError, ValueError, KeyError):
+        return None
 
 
 def cap_per_artist(ids, lib, cap):
@@ -235,10 +245,16 @@ def build(user: str | None = None) -> dict:
             weight[m] += 1.5
     top = [m for m, _ in sorted(weight.items(), key=lambda x: -x[1])]
     cache: dict[str, list[tuple[str, float]]] = {}
+    failures = 0                                           # in a row
 
     def sim(m, n=10):
+        nonlocal failures
         if m not in cache:
-            cache[m] = [(s, d) for s, d in similar(m, n) if lib.ok(s)]
+            # after 3 failures AudioMuse is down: do not wait for the timeout of every track
+            r = similar(m, n) if failures < 3 else None
+            if failures < 3:
+                failures = failures + 1 if r is None else 0
+            cache[m] = [(s, d) for s, d in r or [] if lib.ok(s)]
         return cache[m]
 
     mixes = []
@@ -283,6 +299,8 @@ def build(user: str | None = None) -> dict:
         week_rng.shuffle(disc)
         disc = sorted(disc, key=lambda m: -score[m])
         disc = cap_per_artist(disc, lib, 2)[:30]
+        if failures >= 3 and (old := _last_mix(user, "discover_weekly")):
+            disc = [m for m in old["track_ids"] if lib.ok(m)]      # AudioMuse is down: keep the last one
         mixes.append({"key": "discover_weekly", "title": "Discover Weekly",
                       "subtitle": "New tracks for you, every Monday", "track_ids": disc})
 
