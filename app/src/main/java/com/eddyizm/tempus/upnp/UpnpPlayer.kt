@@ -28,6 +28,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.ListeningExecutorService
 import com.google.common.util.concurrent.MoreExecutors
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -164,15 +165,27 @@ class UpnpPlayer(
     }
 
     init {
+        openPlayers.incrementAndGet()
         device.eventUrls[UpnpDevice.RENDERING_CONTROL]?.let { url ->
             volumeWorker.execute { if (!subscribe(url)) renewAfter(RESUBSCRIBE_MS, url) }
         }
     }
 
-    private class Entry(val uid: Long, val item: MediaItem, var url: String?) {
+    private class Entry(val uid: Long, val item: MediaItem, private val askedUrl: String?) {
+        /** What the renderer is handed: [askedUrl], or its mp3 version (see [checkedUrl]). */
+        @Volatile var url: String? = askedUrl
         val tracks: Tracks = audioTracks(uid, mimeTypeFor(item, url))
         /** Set once the url has been checked against what the renderer can decode. */
         @Volatile var checked = false
+
+        /** The same song with other metadata (a heart, a rating): it keeps the mp3 version the renderer may be playing. */
+        fun replacing(old: Entry?): Entry {
+            if (old != null && old.askedUrl == askedUrl && old.url != old.askedUrl) {
+                url = old.url
+                checked = true
+            }
+            return this
+        }
     }
 
     private val maxSampleRate = maxSampleRateFor(device)
@@ -328,7 +341,10 @@ class UpnpPlayer(
         queue.subList(fromIndex, toIndex).clear()
         queue.addAll(
             fromIndex,
-            mediaItems.mapIndexed { i, item -> Entry(replaced.getOrNull(i)?.uid ?: nextUid++, item, streamUrl(item)) }
+            mediaItems.mapIndexed { i, item ->
+                val old = replaced.getOrNull(i)
+                Entry(old?.uid ?: nextUid++, item, streamUrl(item)).replacing(old)
+            }
         )
     }
 
@@ -591,8 +607,9 @@ class UpnpPlayer(
     }
 
     override fun handleRelease(): ListenableFuture<*> {
-        // Drift Lite relays phone streams to the speaker over a local socket: close it with the session
-        runCatching { com.eddyizm.tempus.flavor.FlavorHooks.stopSpeakerServer() }
+        // Drift Lite relays phone streams to the speaker over a local socket: close it with the session. Not when
+        // moving to another speaker: its player is already open, with addresses on that socket in its queue.
+        if (openPlayers.decrementAndGet() == 0) runCatching { com.eddyizm.tempus.flavor.FlavorHooks.stopSpeakerServer() }
         released = true
         stopPolling()
         updateWakeLock()
@@ -1133,6 +1150,9 @@ class UpnpPlayer(
     companion object {
         private const val TAG = "UpnpPlayer"
 
+        /** Players not released yet: two for a moment, when playback moves from one renderer to another. */
+        private val openPlayers = AtomicInteger()
+
         private val POLL_INTERVAL_MS = TimeUnit.SECONDS.toMillis(2)
 
         private val REBASE_MS = TimeUnit.SECONDS.toMillis(2)
@@ -1308,7 +1328,8 @@ class UpnpPlayer(
         @JvmStatic
         fun asClock(millis: Long): String {
             val total = (millis / 1000).coerceAtLeast(0)
-            return "%02d:%02d:%02d".format(total / 3600, (total / 60) % 60, total % 60)
+            // Not the phone's locale: Arabic or Persian digits are not a clock to a renderer.
+            return "%02d:%02d:%02d".format(Locale.ROOT, total / 3600, (total / 60) % 60, total % 60)
         }
     }
 }
