@@ -1352,13 +1352,34 @@ function rebuildKeepingView() {
   window.scrollTo(0, y);
 }
 
+/* The settings as they are on the server now, with the changes made here on top: since the page was
+   loaded the app may have added or removed a playlist. */
+async function mergedDraft(changed) {
+  const { status, data } = await api("GET", "/api/settings");
+  if (status !== 200) return draft;
+  const out = data.settings;
+  const added = (s) => (getAt(s, "playlists.catalog") || []).find((g) => g.key === "added");
+  const now = added(out), was = (added(saved) || { playlists: [] }).playlists;
+  for (const p of changed) {
+    const parts = p.split(".");
+    getAt(out, parts.slice(0, -1))[parts[parts.length - 1]] = clone(getAt(draft, p));
+  }
+  if (now && changed.includes("playlists.catalog")) {
+    const mine = added(out);
+    if (!mine) getAt(out, "playlists.catalog").unshift(now);
+    else mine.playlists = [...now.playlists.filter((r) => !was.includes(r) && !mine.playlists.includes(r)),
+      ...mine.playlists.filter((r) => now.playlists.includes(r) || !was.includes(r))];
+  }
+  return out;
+}
+
 document.getElementById("save").addEventListener("click", async () => {
   const b = document.getElementById("save");
   const changed = changedPaths();
   const restart = changed.filter((p) => fieldSchema(p).restart).map((p) => fieldSchema(p).title || p);
   b.disabled = true; b.textContent = "Saving…";
   let r;
-  try { r = await api("PUT", "/api/settings", { settings: draft }); }
+  try { r = await api("PUT", "/api/settings", { settings: await mergedDraft(changed) }); }
   catch (e) { b.disabled = false; b.textContent = "Save changes"; if (!(e instanceof AuthError)) toast("Couldn't reach Undertow. Your changes are still here; try again.", "bad", 6000); return; }
   b.disabled = false; b.textContent = "Save changes";
   const { status, data } = r;
