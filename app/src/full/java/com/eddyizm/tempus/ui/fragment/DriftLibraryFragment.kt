@@ -147,8 +147,8 @@ private val LAccent get() = com.eddyizm.tempus.helper.DriftAccent.compose
 private val LHi get() = DriftPalette.text
 private val LLo get() = DriftPalette.textLo
 
-/** A failed HTTP answer is an error, not an empty list. */
-private fun <T> retrofit2.Response<T>.checked(): retrofit2.Response<T> = also { if (!it.isSuccessful) error("HTTP ${it.code()}") }
+/** A failed answer is an error, not an empty list. */
+private fun retrofit2.Response<com.eddyizm.tempus.subsonic.base.ApiResponse>.checked() = com.eddyizm.tempus.helper.ServerPlaylists.checked(this)
 
 /** runCatching for suspending work: cancellation is rethrown, never turned into a failure. */
 private inline fun <T> catching(block: () -> T): Result<T> =
