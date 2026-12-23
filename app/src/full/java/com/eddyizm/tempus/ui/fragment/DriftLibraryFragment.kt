@@ -159,8 +159,11 @@ private fun loadPlaylists(): List<Playlist> =
 
 private const val ALBUM_PAGE = 200
 
-private fun loadAlbums(offset: Int = 0): List<AlbumID3> =
-    App.getSubsonicClientInstance(false).albumSongListClient.getAlbumList2("recent", ALBUM_PAGE, offset, null, null).execute().checked()
+/** "recent" has only the albums played at least once: the others follow, in alphabetical order. */
+private val ALBUM_LISTS = listOf("recent", "alphabeticalByName")
+
+private fun loadAlbums(type: String, offset: Int): List<AlbumID3> =
+    App.getSubsonicClientInstance(false).albumSongListClient.getAlbumList2(type, ALBUM_PAGE, offset, null, null).execute().checked()
         .body()?.subsonicResponse?.albumList2?.albums.orEmpty()
 
 private fun loadArtists(): List<ArtistID3> =
@@ -224,13 +227,15 @@ private fun LibraryScreen(
         if (filter == LibFilter.ALBUM && albums.isEmpty())
             catching {
                 // the whole library, one page after the other: the first page shows at once, the rest fills in
-                var offset = 0
-                while (true) {
-                    val page = withContext(Dispatchers.IO) { loadAlbums(offset) }
-                    albums = if (offset == 0) page else (albums + page).distinctBy { it.id }
-                    listError = null
-                    offset += ALBUM_PAGE
-                    if (page.size < ALBUM_PAGE || offset >= 20_000) break
+                for (type in ALBUM_LISTS) {
+                    var offset = 0
+                    while (true) {
+                        val page = withContext(Dispatchers.IO) { loadAlbums(type, offset) }
+                        albums = (albums + page).distinctBy { it.id }
+                        listError = null
+                        offset += ALBUM_PAGE
+                        if (page.size < ALBUM_PAGE || offset >= 20_000) break
+                    }
                 }
             }.onFailure { if (albums.isEmpty()) listError = LibFilter.ALBUM }
         if (filter == LibFilter.ARTIST && artists.isEmpty())
