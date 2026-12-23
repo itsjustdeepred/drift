@@ -195,6 +195,8 @@ private fun LibraryScreen(
         playlists.clear(); playlists.addAll(sorted)
     }
     var albums by remember { mutableStateOf<List<AlbumID3>>(emptyList()) }
+    // the next page to read (list in ALBUM_LISTS, offset): another chip or a failed page stops the reading halfway
+    var albumPage by remember { mutableStateOf(0 to 0) }
     var artists by remember { mutableStateOf<List<ArtistID3>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var playlistsLoaded by remember { mutableStateOf(false) }
@@ -224,20 +226,19 @@ private fun LibraryScreen(
         }
     }
     LaunchedEffect(filter, listRetry) {
-        if (filter == LibFilter.ALBUM && albums.isEmpty())
+        if (filter == LibFilter.ALBUM) {
+            if (albums.isEmpty()) albumPage = 0 to 0
             catching {
                 // the whole library, one page after the other: the first page shows at once, the rest fills in
-                for (type in ALBUM_LISTS) {
-                    var offset = 0
-                    while (true) {
-                        val page = withContext(Dispatchers.IO) { loadAlbums(type, offset) }
-                        albums = (albums + page).distinctBy { it.id }
-                        listError = null
-                        offset += ALBUM_PAGE
-                        if (page.size < ALBUM_PAGE || offset >= 20_000) break
-                    }
+                while (albumPage.first < ALBUM_LISTS.size) {
+                    val (list, offset) = albumPage
+                    val page = withContext(Dispatchers.IO) { loadAlbums(ALBUM_LISTS[list], offset) }
+                    albums = (albums + page).distinctBy { it.id }
+                    listError = null
+                    albumPage = if (page.size < ALBUM_PAGE || offset + ALBUM_PAGE >= 20_000) list + 1 to 0 else list to offset + ALBUM_PAGE
                 }
-            }.onFailure { if (albums.isEmpty()) listError = LibFilter.ALBUM }
+            }.onFailure { listError = LibFilter.ALBUM }
+        }
         if (filter == LibFilter.ARTIST && artists.isEmpty())
             catching { withContext(Dispatchers.IO) { loadArtists() } }
                 .onSuccess { artists = it; listError = null }.onFailure { listError = LibFilter.ARTIST }
@@ -322,10 +323,11 @@ private fun LibraryScreen(
                 }
             }
             LibFilter.ALBUM -> LazyColumn(contentPadding = PaddingValues(bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar)) {
-                if (listError == LibFilter.ALBUM) item { DriftErrorNote(stringResource(R.string.fixf_list_load_failed)) { listRetry++ } }
                 items(albums) { a ->
                     Row2(cover = a.coverArtId, title = a.name ?: "", sub = stringResource(R.string.lite_album) + " · ${a.artist ?: ""}", round = false, onLongClick = { albumMenu(a) }) { openAlbum(a) }
                 }
+                // after the albums already read, where the list stops
+                if (listError == LibFilter.ALBUM) item { DriftErrorNote(stringResource(R.string.fixf_list_load_failed)) { listRetry++ } }
             }
             LibFilter.ARTIST -> LazyColumn(contentPadding = PaddingValues(bottom = com.eddyizm.tempus.ui.components.DriftDimens.bottomBar)) {
                 if (listError == LibFilter.ARTIST) item { DriftErrorNote(stringResource(R.string.fixf_list_load_failed)) { listRetry++ } }
