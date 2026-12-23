@@ -73,6 +73,18 @@ def test_prune_keeps_active_jobs(monkeypatch):
 
 # ------------------------------------------------------------------ pipeline
 
+def test_old_active_job_survives_a_restart(monkeypatch, tmp_path):
+    monkeypatch.undo()                  # the real save_jobs
+    monkeypatch.setattr(jobs.config, "DATA", tmp_path)
+    album = {"id": "album", "mode": "album", "deezer_id": 1, "title": "t", "state": "downloading", "album_id": 7}
+    jobs.JOBS["album"] = album
+    for i in range(jobs.KEEP_FINISHED + 5):
+        jobs.JOBS[str(i)] = {"id": str(i), "mode": "track", "deezer_id": i, "title": "t", "state": "done"}
+    jobs.save_jobs()
+    jobs.JOBS.clear()
+    assert [j["id"] for j in jobs.load()] == ["album"]
+
+
 def test_create_deduplicates_concurrent_requests(monkeypatch):
     calls = []
 

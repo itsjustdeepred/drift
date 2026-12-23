@@ -19,7 +19,7 @@ log = logging.getLogger("undertow.jobs")
 
 JOBS: dict[str, dict] = {}
 ACTIVE = ("queued", "searching", "downloading")
-KEEP_FINISHED = 200     # finished jobs kept in memory and in jobs.json
+KEEP_FINISHED = 200     # finished jobs kept in memory and in jobs.json, besides those still running
 
 # code -> default English detail. Listed in the README for app translations.
 CODES = {
@@ -59,7 +59,7 @@ def jobs_file():
 
 def save_jobs():
     """Also called from yt-dlp threads: snapshot copy, then a locked atomic write."""
-    snap = [dict(j) for j in list(JOBS.values())[-KEEP_FINISHED:]]
+    snap = [dict(j) for j in list(JOBS.values())]    # prune() already limits the finished ones
     with _save_lock:
         config.DATA.mkdir(parents=True, exist_ok=True)
         tmp = config.DATA / f"jobs.{uuid.uuid4().hex}.tmp"
