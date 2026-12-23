@@ -44,6 +44,7 @@ TOKEN = _env("UNDERTOW_TOKEN", "DRIFT_TOKEN", default="") or ""
 PORT = int(_env("UNDERTOW_PORT", default="8095"))
 CONFIG_FILE = DATA / "config.json"
 BACKUP_FILE = DATA / "config.json.bak"
+INVALID_FILE = DATA / "config.json.invalid"
 
 MASK = "••••"
 
@@ -448,6 +449,7 @@ def unmask(new: dict, old: Settings) -> dict:
 
 _lock = threading.RLock()
 _cache: tuple[int, Settings] | None = None
+_unread = False     # config.json on disk could not be read: what it says is not in memory
 _hooks: list[Callable[[Settings], None]] = []
 
 
@@ -485,7 +487,7 @@ def override_reset(token) -> None:
 
 def get() -> Settings:
     """Current settings; re-read when config.json changes on disk."""
-    global _cache
+    global _cache, _unread
     o = _override.get()
     if o is not None:
         return o
@@ -503,17 +505,20 @@ def get() -> Settings:
             return s
         try:
             s = Settings.model_validate_json(CONFIG_FILE.read_text(encoding="utf-8"))
+            _unread = False
         except (ValidationError, ValueError, OSError) as e:
             log.error("config.json is invalid, keeping the previous settings: %s", e)
             s = _cache[1] if _cache else Settings()
+            _unread = True
         _cache = (m, s)
     _run_hooks(s)
     return s
 
 
 def save(s: Settings) -> Settings:
-    """Atomic write (tmp + replace), keeping the previous file as config.json.bak."""
-    global _cache
+    """Atomic write (tmp + replace), keeping the previous file as config.json.bak. A file that could not
+    be read is set aside as config.json.invalid: it may hold the only copy of the API keys."""
+    global _cache, _unread
     with _lock:
         DATA.mkdir(parents=True, exist_ok=True)
         tmp = DATA / f"config.{uuid.uuid4().hex}.tmp"
@@ -522,12 +527,16 @@ def save(s: Settings) -> Settings:
             os.chmod(tmp, 0o600)   # holds API keys
         except OSError:
             pass
-        if CONFIG_FILE.exists():
+        if _unread and CONFIG_FILE.exists():
+            CONFIG_FILE.replace(INVALID_FILE)
+            log.warning("the invalid config.json was kept as %s", INVALID_FILE)
+        elif CONFIG_FILE.exists():
             try:
                 shutil.copy2(CONFIG_FILE, BACKUP_FILE)
             except OSError:
                 log.warning("could not write %s", BACKUP_FILE)
         tmp.replace(CONFIG_FILE)
+        _unread = False
         _cache = (_mtime(), s)
     _run_hooks(s)
     return s

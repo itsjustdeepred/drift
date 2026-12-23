@@ -66,7 +66,8 @@ The image runs as any uid (`user: "1000:1000"` in compose); ffmpeg is included.
 ## Settings
 
 All settings live in `<data>/config.json` (written atomically, previous version kept as
-`config.json.bak`). The file can also be edited by hand; it is re-read when it changes.
+`config.json.bak`). The file can also be edited by hand; it is re-read when it changes. If a hand edit
+is not valid, the next save from the page or the app keeps it as `config.json.invalid`.
 
 | Section | Keys |
 |---|---|
