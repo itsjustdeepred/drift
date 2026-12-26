@@ -24,6 +24,13 @@ class DownloadUpgradeTest {
     }
 
     @Test
+    fun aCopyConvertedFromLosslessIsToldApart() {
+        assertTrue(DownloadUpgrade.isConvertedCopy(song(suffix = "mp3", path = "A/01 - B.flac")))
+        assertFalse("the original itself", DownloadUpgrade.isConvertedCopy(song(suffix = "flac", path = "A/01 - B.flac")))
+        assertFalse("nothing better to go back to", DownloadUpgrade.isConvertedCopy(song(suffix = "mp3", path = "A/01 - B.mp3")))
+    }
+
+    @Test
     fun onlyTheSameRecordingTakesItsPlace() {
         assertTrue(DownloadUpgrade.sameRecording(song(), song(title = "Yellow (Remastered 2011)", seconds = 268)))
         assertFalse("live", DownloadUpgrade.sameRecording(song(), song(title = "Yellow (Live)")))

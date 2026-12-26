@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- replaces the shared text: in this app the switch also decides what happens to copies already converted -->
+    <string name="settings_audio_transcode_download_summary">Ein: Downloads werden umgewandelt und brauchen weniger Platz. Aus: Die Originaldateien werden gespeichert, und früher aus verlustfreien Dateien umgewandelte Kopien werden über WLAN ersetzt.</string>
+</resources>

@@ -17,6 +17,7 @@ import com.eddyizm.tempus.subsonic.models.Child
 import com.eddyizm.tempus.util.DownloadRepair
 import com.eddyizm.tempus.util.DownloadUtil
 import com.eddyizm.tempus.util.MusicUtil
+import com.eddyizm.tempus.util.Preferences
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
@@ -26,7 +27,8 @@ import kotlin.math.abs
  *
  * Undertow adds a song from YouTube at once and may find a better file later: on the server the new file takes
  * its place, while the phone kept the first copy for good. The lossless file is saved as it is, whatever the
- * conversion set for downloads. It is fetched whole before anything changes, so a pass cut short, or a server
+ * conversion set for downloads. With that conversion off, the copies it made earlier from a lossless file are
+ * replaced too; with it on they are what the user asked for. A file is fetched whole before anything changes, so a pass cut short, or a server
  * that goes away, leaves the copy that was there. Downloads kept in a folder of the user's are not touched.
  */
 @OptIn(UnstableApi::class)
@@ -34,10 +36,13 @@ object DownloadUpgrade {
     private const val TAG = "DownloadUpgrade"
     private const val PREF_CHECKED = "drift_upgrade_checked_at"
     private const val PREF_LEFTOVERS = "drift_upgrade_leftovers"
+    private const val PREF_CONVERTING = "drift_upgrade_checked_converting"
     private const val EVERY_MS = 60 * 60 * 1000L
     /** A queue built before the swap still points at the old bytes, so they stay for a day. */
     private const val KEEP_OLD_MS = 24 * 60 * 60 * 1000L
     private const val MAX_FAILURES = 3
+    /** Left free on the phone: lossless files take about three times the space. */
+    private const val SPARE_BYTES = 1024L * 1024 * 1024
     private const val MAX_LENGTH_GAP_S = 4
 
     private val YOUTUBE = setOf("opus", "webm", "m4a")
@@ -48,13 +53,19 @@ object DownloadUpgrade {
 
     /** Call with the app on screen: Android lets the download service start only then. */
     fun checkIfDue(context: Context) {
+        val converting = Preferences.preferTranscodedDownload() && Preferences.getAudioTranscodeFormatTranscodedDownload() != "raw"
         val since = System.currentTimeMillis() - prefs.getLong(PREF_CHECKED, 0L)
-        if (since in 0 until EVERY_MS || !onUnmeteredNetwork(context) || !DownloadRepair.isUserAuthenticated()) return
+        // conversion just switched: there may be more to replace, no need to wait
+        val recent = since in 0 until EVERY_MS && prefs.getBoolean(PREF_CONVERTING, true) == converting
+        if (recent || !onUnmeteredNetwork(context) || !DownloadRepair.isUserAuthenticated()) return
         if (!running.compareAndSet(false, true)) return
         val app = context.applicationContext
         Thread({
             try {
-                if (check(app)) prefs.edit { putLong(PREF_CHECKED, System.currentTimeMillis()) }
+                if (check(app, converting)) prefs.edit {
+                    putLong(PREF_CHECKED, System.currentTimeMillis())
+                    putBoolean(PREF_CONVERTING, converting)
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "check failed", e)
             } finally {
@@ -64,10 +75,10 @@ object DownloadUpgrade {
     }
 
     /** False when it stopped halfway and is worth trying again soon. */
-    private fun check(context: Context): Boolean {
+    private fun check(context: Context, converting: Boolean): Boolean {
         dropLeftovers(context)
         val generation = DownloaderManager.getRemovalGeneration()
-        val candidates = DownloadRepository().allDownloads.filter { isYouTubeCopy(it) && it.downloadUri?.startsWith("http") == true }
+        val candidates = DownloadRepository().allDownloads.filter { (isYouTubeCopy(it) || !converting && isConvertedCopy(it)) && it.downloadUri?.startsWith("http") == true }
         var failures = 0
         for (row in candidates) {
             if (!onUnmeteredNetwork(context) || generation != DownloaderManager.getRemovalGeneration()) return false
@@ -85,7 +96,11 @@ object DownloadUpgrade {
     /** Returns false when Android refused to start the download service. */
     private fun upgrade(context: Context, row: Download, generation: Int): Boolean {
         val current = DownloadRepair.fetchSong(App.getSubsonicClientInstance(false), row.id)
-        val better = current?.takeIf { isLossless(it) } ?: findLossless(row) ?: return true
+        val better = current?.takeIf { isLossless(it) } ?: (if (isYouTubeCopy(row)) findLossless(row) else null) ?: return true
+        if (!hasRoomFor(context, better.size ?: 0L)) {
+            Log.w(TAG, "not enough free space, ${row.id} left as it is")
+            return true
+        }
         val uri = MusicUtil.getDownloadUri(better.id, null).toString() + "&format=raw"
         if (!fetch(context, uri, better.size ?: 0L)) return true
 
@@ -150,6 +165,9 @@ object DownloadUpgrade {
         prefs.edit { putStringSet(PREF_LEFTOVERS, recent.toSet()) }
     }
 
+    private fun hasRoomFor(context: Context, size: Long): Boolean =
+        DownloadUtil.getDownloadFreeSpace(context) - size > SPARE_BYTES
+
     private fun onUnmeteredNetwork(context: Context): Boolean {
         val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
         return manager.activeNetwork != null && !manager.isActiveNetworkMetered
@@ -160,6 +178,10 @@ object DownloadUpgrade {
     /** Saved from a file in one of YouTube's formats, converted or not, and not replaced yet. */
     internal fun isYouTubeCopy(row: Child): Boolean =
         extension(row.path).ifEmpty { row.suffix.orEmpty().lowercase() } in YOUTUBE && row.suffix.orEmpty().lowercase() !in LOSSLESS
+
+    /** Saved from a lossless file through the conversion set for downloads. */
+    internal fun isConvertedCopy(row: Child): Boolean =
+        extension(row.path) in LOSSLESS && row.suffix.orEmpty().lowercase().let { it.isNotEmpty() && it !in LOSSLESS }
 
     internal fun isLossless(song: Child): Boolean = song.suffix.orEmpty().lowercase() in LOSSLESS
 
