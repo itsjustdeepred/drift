@@ -165,6 +165,7 @@ All endpoints except `/health` and `/settings` need `Authorization: Bearer <toke
 | `GET /album/{deezer_id}` | Album with `tracks` |
 | `POST /download` | `{mode: "track"\|"album", deezer_id}` → job |
 | `GET /jobs` | Last 50 jobs |
+| `POST /jobs/{id}/cancel` | Stop a running job → job. Removes the Soulseek transfer; for an album, Lidarr drops the download and stops monitoring it |
 
 A job: `{id, mode, deezer_id, title, artist, cover, state, code, detail, progress, quality,
 path, lyrics, created, updated}`. `state` is one of `queued`, `searching`, `downloading`,
@@ -196,6 +197,7 @@ English text; **`code` is stable** and meant for translations:
 | `failed_lidarr_timeout` | Lidarr did not get the album in time |
 | `failed_interrupted` | Interrupted by a restart |
 | `failed_error` | Unexpected error (`detail` has the message) |
+| `cancelled` | Stopped with `POST /jobs/{id}/cancel` (state `failed`) |
 
 `lyrics` on a track job is `synced`, `plain`, `exists`, `instrumental`, `none`, `error` or
 `null`; on an album job a count per result.

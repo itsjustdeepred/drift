@@ -106,12 +106,21 @@ async def _search_and_get(c: httpx.AsyncClient, sid: str, meta: dict, job: dict 
         return None
 
     _, user, f = best
-    downloads = Path(s.downloads_dir)
     user_path = quote(user, safe="")    # usernames may contain "/", "?", "#" or spaces
     r = await c.post(f"/transfers/downloads/{user_path}", json=[{"filename": f["filename"], "size": f["size"]}])
     r.raise_for_status()
+    try:
+        return await _follow(c, user, user_path, f, job)
+    except asyncio.CancelledError:      # job stopped
+        await _drop_transfer(c, user_path, f["filename"])
+        raise
+
+
+async def _follow(c: httpx.AsyncClient, user: str, user_path: str, f: dict, job: dict | None) -> Path | None:
+    """Wait for the transfer and return the local file, or None if it failed or took too long."""
+    s = config.get().downloads.slskd
+    downloads = Path(s.downloads_dir)
     deadline = time.time() + s.transfer_timeout * 60
-    xfer_id = None
     ext = f["filename"].rsplit(".", 1)[-1].upper()
     while time.time() < deadline:
         await asyncio.sleep(5)
@@ -126,7 +135,6 @@ async def _search_and_get(c: httpx.AsyncClient, sid: str, meta: dict, job: dict 
             for x in dr.get("files", []):
                 if x["filename"] != f["filename"]:
                     continue
-                xfer_id = x.get("id") or xfer_id
                 st = x.get("state", "")
                 pct = x.get("percentComplete")
                 if pct is None and x.get("size"):
@@ -151,12 +159,20 @@ async def _search_and_get(c: httpx.AsyncClient, sid: str, meta: dict, job: dict 
                     log.info("slskd %s: %s", user, st)
                     return None
     log.info("slskd: timeout for %s", f["filename"])
-    if xfer_id:  # no leftovers in the downloads folder that finish later
-        try:
-            await c.delete(f"/transfers/downloads/{user_path}/{xfer_id}", params={"remove": "true"})
-        except httpx.HTTPError:
-            pass
+    await _drop_transfer(c, user_path, f["filename"])
     return None
+
+
+async def _drop_transfer(c: httpx.AsyncClient, user_path: str, filename: str):
+    """No leftovers in the downloads folder that finish later."""
+    try:
+        r = await c.get(f"/transfers/downloads/{user_path}")
+        r.raise_for_status()
+        for x in [x for dr in r.json().get("directories", []) for x in dr.get("files", [])]:
+            if x["filename"] == filename and x.get("id") and "Completed" not in x.get("state", ""):
+                await c.delete(f"/transfers/downloads/{user_path}/{x['id']}", params={"remove": "true"})
+    except (httpx.HTTPError, ValueError) as e:
+        log.info("slskd: transfer not removed: %s", str(e) or type(e).__name__)
 
 
 async def test() -> tuple[bool, str]:

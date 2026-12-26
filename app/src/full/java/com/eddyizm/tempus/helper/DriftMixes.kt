@@ -137,8 +137,10 @@ object DriftMixes {
         Log.w(TAG, "track", e); false
     }
 
-    data class Job(val deezerId: Long, val mode: String, val state: String, val detail: String, val progress: Float?, val quality: String?, val code: String? = null) {
+    data class Job(val id: String, val deezerId: Long, val mode: String, val state: String, val detail: String, val progress: Float?, val quality: String?, val code: String? = null) {
         val active get() = state in setOf("queued", "searching", "downloading", "upgrading")
+        /** Stopped by hand: shown as if it had never been asked for. */
+        val stopped get() = code == "cancelled"
     }
 
     /** Latest downloads known to Undertow (most recent first). */
@@ -147,7 +149,7 @@ object DriftMixes {
         http.newCall(req("/jobs").build()).execute().use { r ->
             if (!r.isSuccessful) return emptyList()
             JsonParser.parseString(r.body.string()).asJsonArray.map { it.asJsonObject }.map { j ->
-                Job(j["deezer_id"].asLong, j["mode"].asString, j["state"].asString,
+                Job(j["id"].asString, j["deezer_id"].asLong, j["mode"].asString, j["state"].asString,
                     j["detail"]?.takeIf { !it.isJsonNull }?.asString ?: "",
                     j["progress"]?.takeIf { !it.isJsonNull }?.asFloat,
                     j["quality"]?.takeIf { !it.isJsonNull }?.asString,
@@ -156,6 +158,16 @@ object DriftMixes {
         }
     } catch (e: Exception) {
         Log.w(TAG, "jobs", e); emptyList()
+    }
+
+    /** Stops a download on the server, also one stuck in a queue. */
+    @JvmStatic
+    fun cancelJob(jobId: String): Boolean = try {
+        // longer than the usual timeout: Undertow answers once Soulseek or Lidarr have dropped it
+        http.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build()
+            .newCall(req("/jobs/$jobId/cancel").post("".toRequestBody()).build()).execute().use { it.isSuccessful }
+    } catch (e: Exception) {
+        Log.w(TAG, "cancel", e); false
     }
 
     private fun s(id: Int, vararg args: Any): String = App.getContext().getString(id, *args)
@@ -199,6 +211,7 @@ object DriftMixes {
             "failed_not_found" -> s(R.string.drift_dl_not_found)
             "failed_lidarr_timeout" -> s(R.string.drift_dl_lidarr_timeout)
             "failed_interrupted" -> s(R.string.drift_dl_interrupted)
+            "cancelled" -> s(R.string.drift_dl_cancelled)
             "failed_error" -> s(R.string.drift_dl_failed)
             else -> null
         }

@@ -323,3 +323,83 @@ def test_interrupted_copy_is_not_taken_for_a_track(monkeypatch, tmp_path):
     with pytest.raises(OSError, match="No space"):
         util.place(src, withext(stem, ".flac"))
     assert src.exists() and not list(stem.parent.iterdir())
+
+
+# ------------------------------------------------------------------ stopping a job
+
+def test_cancel_removes_the_soulseek_transfer(monkeypatch):
+    remote = "Music\\Album\\Artist - Song.flac"
+    deleted = []
+
+    def handler(req):
+        path = req.url.path
+        if req.method == "DELETE":
+            deleted.append(path)
+            return httpx.Response(204)
+        if path.endswith("/responses"):
+            return httpx.Response(200, json=[{"username": "u", "files": [{"filename": remote, "size": 1, "length": 200}]}])
+        if path.startswith("/searches"):
+            return httpx.Response(200, json={"isComplete": True})
+        if req.method == "POST":
+            return httpx.Response(201)
+        return httpx.Response(200, json={"directories": [{"files": [
+            {"id": "7", "filename": remote, "state": "Queued, Remotely"},
+            {"id": "8", "filename": "other.flac", "state": "InProgress"}]}]})
+
+    real_sleep = asyncio.sleep
+    monkeypatch.setattr(slskd.asyncio, "sleep", lambda _: real_sleep(0.001))
+
+    async def fetch(job):
+        async with httpx.AsyncClient(base_url="http://slskd", transport=httpx.MockTransport(handler)) as c:
+            await slskd._search_and_get(c, "sid", META, job)
+
+    async def main():
+        job = jobs.new_job("track", 1, META)
+        jobs.spawn_job(fetch, job)
+        while job["code"] != "slskd_queued_remote":
+            await real_sleep(0.001)
+        assert await jobs.cancel(job)
+        assert not await jobs.cancel(job)       # already over
+        await real_sleep(0)
+        return job
+
+    job = asyncio.run(main())
+    assert (job["state"], job["code"]) == ("failed", "cancelled")
+    assert deleted == ["/transfers/downloads/u/7"]
+    assert jobs.find_active("track", 1) is None and job["id"] not in jobs._job_tasks
+
+
+def test_cancel_an_upgrade_keeps_the_youtube_file():
+    job = jobs.new_job("track", 1, META)
+    job["state"] = "upgrading"
+    assert asyncio.run(jobs.cancel(job))
+    assert (job["state"], job["code"]) == ("done", "done_youtube_kept")
+
+
+def test_cancelled_youtube_download_leaves_nothing(monkeypatch, tmp_path):
+    monkeypatch.setattr(youtube.config, "DATA", tmp_path / "data")
+    job = jobs.new_job("track", 1, META)
+
+    def stopped_meanwhile(p):
+        p.write_bytes(b"audio")
+        job["cancelled"] = True
+
+    _fake_ydl(monkeypatch, stopped_meanwhile)
+    with pytest.raises(jobs.Cancelled):
+        youtube.download("vid", tmp_path / "music" / "Artist - Song", job)
+    assert not [p for p in tmp_path.rglob("*") if p.is_file()]
+
+
+def test_lidarr_stop(monkeypatch):
+    from undertow.downloads import lidarr
+    calls = []
+
+    def handler(req):
+        calls.append((req.method, req.url.path))
+        if req.method == "GET":
+            return httpx.Response(200, json=[{"id": 1}, {"id": 2}])
+        return httpx.Response(404 if req.url.path == "/queue/2" else 200, json={})
+
+    monkeypatch.setattr(lidarr, "_client", lambda: httpx.AsyncClient(base_url="http://lidarr", transport=httpx.MockTransport(handler)))
+    asyncio.run(lidarr.stop(5))
+    assert calls == [("PUT", "/album/monitor"), ("GET", "/queue/details"), ("DELETE", "/queue/1"), ("DELETE", "/queue/2")]

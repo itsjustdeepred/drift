@@ -46,11 +46,13 @@ CODES = {
     "failed_lidarr_timeout": "Lidarr did not get the album in time",
     "failed_interrupted": "Interrupted by a restart",
     "failed_error": "Error",
+    "cancelled": "Stopped",
 }
 
 _save_lock = threading.Lock()
 _last_save = [0.0]
 _tasks: set = set()
+_job_tasks: dict[str, set] = {}     # job id -> its running tasks
 
 
 def jobs_file():
@@ -128,6 +130,46 @@ def spawn(coro):
     _tasks.add(t)
     t.add_done_callback(_tasks.discard)
     return t
+
+
+def spawn_job(fn, job: dict, *args):
+    """Run a step of a job in the background, where cancel() can reach it."""
+    t = spawn(guard(fn, job, *args))
+    tasks = _job_tasks.setdefault(job["id"], set())
+    tasks.add(t)
+
+    def finished(_):
+        tasks.discard(t)
+        if not tasks and _job_tasks.get(job["id"]) is tasks:
+            del _job_tasks[job["id"]]
+    t.add_done_callback(finished)
+    return t
+
+
+class Cancelled(Exception):
+    """Raised inside a worker thread, which asyncio cannot interrupt, when its job was stopped."""
+
+
+def check(job: dict | None):
+    if job is not None and job.get("cancelled"):
+        raise Cancelled("stopped")
+
+
+async def cancel(job: dict) -> bool:
+    """Stop a running job. False when it was already over."""
+    if job["state"] not in ACTIVE + ("upgrading",):
+        return False
+    job["cancelled"] = True
+    if job["state"] == "upgrading":     # the YouTube file is already in the library: it stays
+        update(job, state="done", code="done_youtube_kept", progress=100)
+    else:
+        update(job, state="failed", code="cancelled", progress=None)
+    tasks = list(_job_tasks.get(job["id"], ()))
+    for t in tasks:
+        t.cancel()
+    if tasks:   # lets a Soulseek transfer be removed before answering
+        await asyncio.wait(tasks, timeout=15)
+    return True
 
 
 async def guard(fn, job, *args):

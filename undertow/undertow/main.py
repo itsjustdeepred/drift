@@ -79,7 +79,7 @@ async def lifespan(_app: FastAPI):
     for d in config.DATA.glob("yt-*"):      # downloads cut off by the last stop
         shutil.rmtree(d, ignore_errors=True)
     for j in jobs.load():
-        jobs.spawn(jobs.guard(lidarr.watch, j, j["album_id"]))
+        jobs.spawn_job(lidarr.watch, j, j["album_id"])
     jobs.spawn(scheduler())
     log.info("%s %s ready, data in %s", NAME, VERSION, config.DATA)
     yield
@@ -152,6 +152,20 @@ async def album(deezer_id: int):
 @app.get("/jobs", dependencies=[Depends(auth)])
 async def get_jobs():
     return sorted(jobs.JOBS.values(), key=lambda j: -j["created"])[:50]
+
+
+@app.post("/jobs/{job_id}/cancel", dependencies=[Depends(auth)])
+async def cancel_job(job_id: str):
+    job = jobs.JOBS.get(job_id)
+    if not job:
+        raise HTTPException(404, "job not found")
+    if await jobs.cancel(job) and job.get("album_id"):
+        try:
+            await lidarr.stop(job["album_id"])
+        except Exception as e:  # noqa: BLE001
+            log.warning("lidarr stop %s: %s", job["title"], e)
+            jobs.update(job, detail="Stopped here, but Lidarr did not answer and may go on by itself")
+    return job
 
 
 @app.post("/download", dependencies=[Depends(auth)])

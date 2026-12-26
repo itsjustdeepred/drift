@@ -408,6 +408,7 @@ private fun SearchScreen(actions: SearchActions, jobs: MutableMap<Long, Job>) {
                 all.filter { it.deezerId in mine }.groupBy { it.deezerId }.forEach { (k, v) ->
                     val newest = v.first()
                     val was = jobs[k]
+                    if (newest.code == "cancelled") { jobs.remove(k); return@forEach }
                     jobs[k] = newest
                     if (was != null && was.state != newest.state && newest.state in setOf("upgrading", "done")) {
                         // the file is in the library: Navidrome sees it in ~30-60 s, search again
@@ -425,6 +426,15 @@ private fun SearchScreen(actions: SearchActions, jobs: MutableMap<Long, Job>) {
             catching { withContext(Dispatchers.IO) { Sidecar.download(mode, id) } }
                 .onSuccess { jobs[key] = it; if (!quiet) actions.toast(ctx.getString(if (mode == "album") R.string.drift_search_album_requested else R.string.lite_download_started)) }
                 .onFailure { actions.toast(ctx.getString(R.string.drift_error_detail, it.message.orEmpty())) }
+        }
+    }
+
+    fun stopDownload(job: Job) {
+        scope.launch {
+            if (withContext(Dispatchers.IO) { com.eddyizm.tempus.helper.DriftMixes.cancelJob(job.id) }) {
+                // back to the Download button; a song kept from YouTube shows as done at the next poll
+                if (job.state != "upgrading") jobs.keys.filter { jobs[it]?.id == job.id }.forEach { jobs.remove(it) }
+            } else actions.toast(ctx.getString(R.string.drift_dl_stop_failed))
         }
     }
 
@@ -539,9 +549,7 @@ private fun SearchScreen(actions: SearchActions, jobs: MutableMap<Long, Job>) {
                         bar = job?.takeIf { active(it.state) }?.let { j -> { com.eddyizm.tempus.ui.components.DriftDownloadBar(j.progress) } },
                         trailing = {
                             if (job == null) DownloadPill { sheetFor = t }
-                            else if (active(job.state)) stringResource(R.string.fixf_cd_download_in_progress).let { cd ->
-                                Text("…", color = SAccent, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics { contentDescription = cd })
-                            }
+                            else if (active(job.state)) DriftGlyphButton("✕", stringResource(R.string.drift_dl_stop), SAccent, 18.sp) { stopDownload(job) }
                             else if (job.state == "done") stringResource(R.string.fixf_cd_download_done).let { cd ->
                                 Text("✓", color = SAccent, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clearAndSetSemantics { contentDescription = cd })
                             }
@@ -566,10 +574,12 @@ private fun SearchScreen(actions: SearchActions, jobs: MutableMap<Long, Job>) {
                                     RemoteCover(a.cover, Modifier.size(140.dp).clip(RoundedCornerShape(6.dp)))
                                     Box(Modifier.align(Alignment.BottomEnd)) {
                                         if (job == null) DownloadPill(small = true) { startDownload("album", a.id) }
+                                        else if (active(job.state)) Box(Modifier.padding(6.dp).clip(CircleShape).background(Color(0xCC000000))) {
+                                            DriftGlyphButton("✕", stringResource(R.string.drift_dl_stop), SAccent, 16.sp) { stopDownload(job) }
+                                        }
                                         else {
                                             val cd = stringResource(when {
                                                 job.state == "failed" -> R.string.fixf_cd_download_failed
-                                                active(job.state) -> R.string.fixf_cd_download_in_progress
                                                 else -> R.string.fixf_cd_download_done
                                             })
                                             Text(if (job.state == "failed") "!" else "✓", color = SAccent, fontWeight = FontWeight.Bold,

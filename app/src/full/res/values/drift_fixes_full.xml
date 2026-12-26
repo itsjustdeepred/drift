@@ -11,7 +11,6 @@
     <string name="fixf_type_single">Single</string>
     <string name="fixf_type_ep">EP</string>
     <string name="fixf_type_compilation">Compilation</string>
-    <string name="fixf_cd_download_in_progress">Download in progress</string>
     <string name="fixf_cd_download_done">Downloaded</string>
     <string name="fixf_cd_download_failed">Download failed</string>
 </resources>

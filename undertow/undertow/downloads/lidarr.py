@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 
 from .. import config, lyrics
-from ..jobs import guard, progress, spawn, update
+from ..jobs import progress, spawn_job, update
 from ..util import tokens_match
 
 log = logging.getLogger("undertow.lidarr")
@@ -55,7 +55,7 @@ async def run_album(job: dict, meta: dict):
             await c.put("/album/monitor", json={"albumIds": [pick["id"]], "monitored": True})
             await c.post("/command", json={"name": "AlbumSearch", "albumIds": [pick["id"]]})
             update(job, state="downloading", code="lidarr_searching", progress=None, album_id=pick["id"])
-            spawn(guard(watch, job, pick["id"]))
+            spawn_job(watch, job, pick["id"])
             return
 
         artists = (await c.get("/artist")).json()
@@ -100,7 +100,7 @@ async def run_album(job: dict, meta: dict):
         if not album_id:
             raise RuntimeError("Lidarr did not return the album id")
         update(job, state="downloading", code="lidarr_searching", progress=None, album_id=album_id)
-        spawn(guard(watch, job, album_id))
+        spawn_job(watch, job, album_id)
 
 
 async def watch(job: dict, album_id: int):
@@ -141,6 +141,19 @@ async def watch(job: dict, album_id: int):
                 progress(job, None, code="lidarr_waiting_source")
         update(job, state="failed", code="failed_lidarr_timeout",
                detail=f"Lidarr did not get the album in {config.get().downloads.lidarr.give_up_hours} hours")
+
+
+async def stop(album_id: int):
+    """Give up on an album: Lidarr stops looking for it and drops what it was downloading."""
+    async with _client() as c:
+        # first, so Lidarr does not start another download in place of the removed one
+        (await c.put("/album/monitor", json={"albumIds": [album_id], "monitored": False})).raise_for_status()
+        r = await c.get("/queue/details", params={"albumIds": album_id})
+        r.raise_for_status()
+        for x in r.json():
+            d = await c.delete(f"/queue/{x['id']}", params={"removeFromClient": "true", "blocklist": "false"})
+            if d.status_code != 404:    # already gone: several tracks can share one download
+                d.raise_for_status()
 
 
 async def _album_lyrics(c: httpx.AsyncClient, job: dict, album_id: int):

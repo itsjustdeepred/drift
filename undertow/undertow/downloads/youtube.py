@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from .. import config
-from ..jobs import progress
+from ..jobs import check, progress
 from ..util import is_variant, place, tokens_match, withext
 
 log = logging.getLogger("undertow.youtube")
@@ -81,16 +81,22 @@ def download(video_id: str, dest_stem: Path, job: dict | None = None) -> Path:
     import yt_dlp
     yt = config.get().downloads.youtube
     config.DATA.mkdir(parents=True, exist_ok=True)
+
+    def on_progress(d: dict):
+        check(job)
+        if d.get("status") == "downloading":
+            progress(job, (d.get("downloaded_bytes") or 0) * 100 / (d.get("total_bytes") or d.get("total_bytes_estimate") or 1))
+
     with tempfile.TemporaryDirectory(prefix="yt-", dir=config.DATA) as tmp:
         opts = _base_opts() | {
             "format": yt.format,
             "outtmpl": f"{tmp}/audio.%(ext)s",
             "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": yt.codec}],
-            "progress_hooks": [lambda d: progress(job, (d.get("downloaded_bytes") or 0) * 100 / (d.get("total_bytes") or d.get("total_bytes_estimate") or 1))
-                               if d.get("status") == "downloading" else None],
+            "progress_hooks": [on_progress],
         }
         with yt_dlp.YoutubeDL(opts) as y:
             y.download([f"https://music.youtube.com/watch?v={video_id}"])
+        check(job)      # stopped during the conversion: nothing goes into the library
         for ext in ("opus", "m4a", "webm", "mp3", "ogg", "flac"):
             p = Path(tmp) / f"audio.{ext}"
             if p.exists():

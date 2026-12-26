@@ -181,6 +181,7 @@ private fun RemoteAlbumScreen(id: Long, title0: String?, artist0: String?, cover
                 val all = withContext(Dispatchers.IO) { DriftMixes.jobs() }
                 all.groupBy { it.deezerId }.forEach { (k, v) ->
                     val was = jobs[k]
+                    if (v.first().stopped) { jobs.remove(k); return@forEach }
                     jobs[k] = v.first()
                     if (was != null && was.state != "done" && v.first().state == "done" && k !in finished) finished.add(k)
                 }
@@ -195,6 +196,16 @@ private fun RemoteAlbumScreen(id: Long, title0: String?, artist0: String?, cover
         val r = withContext(Dispatchers.IO) { DriftMixes.album(id) }
         if (r == null) error = withContext(Dispatchers.IO) { com.eddyizm.tempus.helper.Undertow.diagnose(com.eddyizm.tempus.R.string.drift_what_album) } else album = r
     }
+    fun stop(job: DriftMixes.Job) {
+        scope.launch {
+            if (withContext(Dispatchers.IO) { DriftMixes.cancelJob(job.id) }) {
+                // back to the Download button; a song kept from YouTube shows as done at the next poll
+                if (job.state != "upgrading") jobs.remove(job.deezerId)
+                if (job.mode == "album") albumAsked = false else { trackAsked.remove(job.deezerId); retrying.remove(job.deezerId) }
+            } else toast(ctx.getString(R.string.drift_dl_stop_failed))
+        }
+    }
+
     // songs you have play from the server; the others stream from YouTube Music at once
     fun songsOf(a: DriftMixes.RemoteAlbum) = a.tracks.map { r ->
         inLibrary[r.id] ?: com.eddyizm.tempus.helper.DriftPreview.register(r.id, r.title, r.artist, a.title, r.duration, a.cover)
@@ -233,7 +244,8 @@ private fun RemoteAlbumScreen(id: Long, title0: String?, artist0: String?, cover
                                 color = if (aj != null) RAcc else RLo, fontSize = 13.sp, maxLines = 2)
                             if (aj?.active == true) com.eddyizm.tempus.ui.components.DriftDownloadBar(aj.progress, Modifier.padding(end = 12.dp))
                         }
-                        Box(
+                        if (aj?.active == true) DriftPill(stringResource(R.string.drift_dl_stop), filled = false, enabled = true) { stop(aj) }
+                        else Box(
                             Modifier.clip(RoundedCornerShape(50)).background(if (albumAsked) DriftPalette.cardHi else RAcc)
                                 .clickable(enabled = !albumAsked) {
                                     albumAsked = true
@@ -277,7 +289,8 @@ private fun RemoteAlbumScreen(id: Long, title0: String?, artist0: String?, cover
                 val failed = tj?.state == "failed"
                 if (tj?.active == true) SideEffect { retrying.remove(t.id) }
                 val asked = if (failed) retrying[t.id] == true else trackAsked[t.id] == true || tj != null
-                Box(
+                if (tj?.active == true) DriftGlyphButton("✕", stringResource(R.string.drift_dl_stop), RAcc, 18.sp) { stop(tj) }
+                else Box(
                     Modifier.clip(RoundedCornerShape(50)).border(1.dp, RAcc, RoundedCornerShape(50))
                         .background(if (asked) RAcc else Color.Transparent)
                         .clickable(enabled = !asked) {

@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from .. import config, lyrics
 from ..deezer import cover, dz
-from ..jobs import find_active, guard, new_job, spawn, update
+from ..jobs import find_active, new_job, spawn_job, update
 from ..util import existing_audio, place, safe, withext
 from . import lidarr, slskd, youtube
 from .tagging import fetch_cover, tag
@@ -89,7 +89,7 @@ async def _create(req: DownloadReq) -> dict:
         raise HTTPException(400, "mode must be track or album")
 
     job = new_job(req.mode, req.deezer_id, meta)
-    spawn(guard(runner, job, meta))
+    spawn_job(runner, job, meta)
     return job
 
 
