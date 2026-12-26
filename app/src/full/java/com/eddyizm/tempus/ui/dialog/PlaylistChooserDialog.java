@@ -1,64 +1,55 @@
 package com.eddyizm.tempus.ui.dialog;
 
-import android.app.Dialog;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
+import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.compose.ui.platform.ComposeView;
 import androidx.fragment.app.DialogFragment;
 import androidx.lifecycle.ViewModelProvider;
-import androidx.recyclerview.widget.LinearLayoutManager;
 
 import com.eddyizm.tempus.R;
-import com.eddyizm.tempus.databinding.DialogPlaylistChooserBinding;
-import com.eddyizm.tempus.interfaces.ClickCallback;
 import com.eddyizm.tempus.subsonic.models.Playlist;
-import com.eddyizm.tempus.ui.adapter.PlaylistDialogHorizontalAdapter;
 import com.eddyizm.tempus.util.Constants;
 import com.eddyizm.tempus.viewmodel.PlaylistChooserViewModel;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
-public class PlaylistChooserDialog extends DialogFragment implements ClickCallback {
-    private DialogPlaylistChooserBinding bind;
+/** Drift: "Add to a playlist", a panel from the bottom. What it shows is in PlaylistPickerList.kt. */
+public class PlaylistChooserDialog extends DialogFragment {
     private PlaylistChooserViewModel playlistChooserViewModel;
-    private PlaylistDialogHorizontalAdapter playlistDialogHorizontalAdapter;
 
-    @NonNull
+    @Nullable
     @Override
-    public Dialog onCreateDialog(Bundle savedInstanceState) {
-        DialogPlaylistChooserBinding.inflate(getLayoutInflater());
-        bind = DialogPlaylistChooserBinding.inflate(getLayoutInflater());
-
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         playlistChooserViewModel = new ViewModelProvider(requireActivity()).get(PlaylistChooserViewModel.class);
-
         playlistChooserViewModel.forgetVisibility();
+        setSongInfo();
 
-        bind.playlistDialogChooserVisibilitySwitch.setOnCheckedChangeListener(
-                (buttonView,
-                 isChecked) -> playlistChooserViewModel.setIsPlaylistPublic(isChecked)
-        );
-        bind.playlistChooserDialogCreateButton.setOnClickListener(v -> launchPlaylistEditor());
-        bind.playlistChooserDialogCancelButton.setOnClickListener(v -> dismiss());
-
-        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(requireContext())
-                .setView(bind.getRoot())
-                .setTitle(R.string.playlist_chooser_dialog_title);
-        return builder.create();
-    }
-
-    @Override
-    public void onDestroyView() {
-        super.onDestroyView();
-        bind = null;
+        ComposeView view = new ComposeView(requireContext());
+        PlaylistPickerList.attach(view, playlistChooserViewModel.getPlaylistList(), this::addTo, this::launchPlaylistEditor,
+                playlistChooserViewModel::setIsPlaylistPublic);
+        return view;
     }
 
     @Override
     public void onStart() {
         super.onStart();
 
-        initPlaylistView();
-        setSongInfo();
+        Window window = requireDialog().getWindow();
+        if (window == null) return;
+        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        window.setGravity(Gravity.BOTTOM);
+        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, (int) (getResources().getDisplayMetrics().heightPixels * 0.88f));
+        window.setWindowAnimations(android.R.style.Animation_InputMethod);
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     }
 
     private void setSongInfo() {
@@ -81,31 +72,8 @@ public class PlaylistChooserDialog extends DialogFragment implements ClickCallba
         dismiss();
     }
 
-    private void initPlaylistView() {
-        bind.playlistDialogRecyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
-        bind.playlistDialogRecyclerView.setHasFixedSize(true);
-
-        playlistDialogHorizontalAdapter = new PlaylistDialogHorizontalAdapter(this);
-        bind.playlistDialogRecyclerView.setAdapter(playlistDialogHorizontalAdapter);
-
-        playlistChooserViewModel.getPlaylistList().observe(this, playlists -> {
-            if (playlists != null) {
-                if (!playlists.isEmpty()) {
-                    if (bind != null) bind.noPlaylistsCreatedTextView.setVisibility(View.GONE);
-                    if (bind != null) bind.playlistDialogRecyclerView.setVisibility(View.VISIBLE);
-                    playlistDialogHorizontalAdapter.setItems(playlists);
-                } else {
-                    if (bind != null) bind.noPlaylistsCreatedTextView.setVisibility(View.VISIBLE);
-                    if (bind != null) bind.playlistDialogRecyclerView.setVisibility(View.GONE);
-                }
-            }
-        });
-    }
-
-    @Override
-    public void onPlaylistClick(Bundle bundle) {
+    private void addTo(Playlist playlist) {
         if (playlistChooserViewModel.getSongsToAdd() != null && !playlistChooserViewModel.getSongsToAdd().isEmpty()) {
-            Playlist playlist = bundle.getParcelable(Constants.PLAYLIST_OBJECT);
             playlistChooserViewModel.addSongsToPlaylist(this, getDialog(), playlist.getId());
         } else {
             Toast.makeText(requireContext(), R.string.playlist_chooser_dialog_toast_add_failure, Toast.LENGTH_SHORT).show();

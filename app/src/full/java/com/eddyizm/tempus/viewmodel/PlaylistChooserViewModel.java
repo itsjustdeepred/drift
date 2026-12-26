@@ -14,6 +14,7 @@ import androidx.media3.common.util.UnstableApi;
 import com.eddyizm.tempus.repository.PlaylistRepository;
 import com.eddyizm.tempus.subsonic.models.Child;
 import com.eddyizm.tempus.subsonic.models.Playlist;
+import com.eddyizm.tempus.util.Constants;
 import com.eddyizm.tempus.util.Preferences;
 import com.google.common.collect.Lists;
 
@@ -54,8 +55,8 @@ public class PlaylistChooserViewModel extends AndroidViewModel {
     @OptIn(markerClass = UnstableApi.class)
     public LiveData<List<Playlist>> getPlaylistList() {
         playlistRepository.refreshAllPlaylists();
-        String sortOrder = Preferences.getHomeSortPlaylists();
-        return playlistRepository.getSortedPlaylists(sortOrder);
+        // the dialog sorts them
+        return playlistRepository.getSortedPlaylists(Constants.PLAYLIST_ORDER_BY_NAME);
     }
 
     @OptIn(markerClass = UnstableApi.class)

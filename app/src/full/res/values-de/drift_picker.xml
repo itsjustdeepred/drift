@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="drift_picker_search">Playlist suchen</string>
+    <string name="drift_picker_sort_mine">Meine Reihenfolge</string>
+    <string name="drift_picker_sort_recent">Zuletzt aktualisiert</string>
+    <string name="drift_picker_sort_name">A–Z</string>
+    <string name="drift_picker_no_match">Keine Playlist mit diesem Namen</string>
+</resources>
