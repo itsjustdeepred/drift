@@ -65,7 +65,10 @@ object FlavorHooks {
         return false
     }
     /** Back in the app: an update waiting for the "install unknown apps" permission continues. */
-    @JvmStatic fun onResume(activity: Activity) = com.eddyizm.tempus.helper.AppUpdater.resumePending(activity)
+    @JvmStatic fun onResume(activity: Activity) {
+        com.eddyizm.tempus.helper.AppUpdater.resumePending(activity)
+        com.eddyizm.tempus.helper.DownloadUpgrade.checkIfDue(activity)
+    }
     /** After the daily refresh of followed playlists: new releases from the artists you follow. */
     /** A tap on a new-release notification opens that record. */
     @JvmStatic fun openFromNotification(activity: com.eddyizm.tempus.ui.activity.MainActivity, intent: android.content.Intent?): Boolean =
