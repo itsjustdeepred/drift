@@ -352,13 +352,13 @@ public class PlaylistPageFragment extends Fragment implements ClickCallback {
                                 }
 
                                 bind.playlistPagePlayButton.setOnClickListener(v -> {
-                                    MediaManager.startQueue(mediaBrowserListenableFuture, songs, 0);
+                                    MediaManager.startPlaylist(mediaBrowserListenableFuture, songs, 0, playlistPageViewModel.getPlaylist().getId());
                                     activity.setBottomSheetInPeek(true);
                                 });
                                 bind.playlistPageShuffleButton.setOnClickListener(v -> {
                                     List<Child> shuffled = new ArrayList<>(songs);
                                     Collections.shuffle(shuffled);
-                                    MediaManager.startQueue(mediaBrowserListenableFuture, shuffled, 0);
+                                    MediaManager.startPlaylist(mediaBrowserListenableFuture, shuffled, 0, playlistPageViewModel.getPlaylist().getId());
                                     activity.setBottomSheetInPeek(true);
                                 });
                             }
@@ -486,7 +486,7 @@ public class PlaylistPageFragment extends Fragment implements ClickCallback {
 
     @Override
     public void onMediaClick(Bundle bundle) {
-        MediaManager.startQueue(mediaBrowserListenableFuture, bundle.getParcelableArrayList(Constants.TRACKS_OBJECT), bundle.getInt(Constants.ITEM_POSITION));
+        MediaManager.startPlaylist(mediaBrowserListenableFuture, bundle.getParcelableArrayList(Constants.TRACKS_OBJECT), bundle.getInt(Constants.ITEM_POSITION), playlistPageViewModel.getPlaylist().getId());
         activity.setBottomSheetInPeek(true);
     }
 

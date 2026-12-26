@@ -13,6 +13,7 @@ import androidx.media3.common.util.UnstableApi;
 import com.eddyizm.tempus.R;
 import com.eddyizm.tempus.repository.PlaylistRepository;
 import com.eddyizm.tempus.repository.SharingRepository;
+import com.eddyizm.tempus.service.QueueSource;
 import com.eddyizm.tempus.subsonic.models.Child;
 import com.eddyizm.tempus.subsonic.models.Playlist;
 import com.eddyizm.tempus.subsonic.models.Share;
@@ -37,6 +38,8 @@ public class PlaylistEditorViewModel extends AndroidViewModel {
     private boolean savePending;
 
     private Integer loadedSongCount;
+    private List<String> loadedSongIds = Collections.emptyList();
+    private List<String> removedSongIds = Collections.emptyList();
     private Observer<List<Child>> loadedCountObserver;
 
     public PlaylistEditorViewModel(@NonNull Application application) {
@@ -99,6 +102,8 @@ public class PlaylistEditorViewModel extends AndroidViewModel {
         // Detach before reassigning, while songLiveList still points at the list being observed.
         detachLoadedCountObserver();
         loadedSongCount = null;
+        loadedSongIds = Collections.emptyList();
+        removedSongIds = Collections.emptyList();
 
         if (playlist != null) {
             this.songLiveList = playlistRepository.getPlaylistSongs(toEdit.getId(), false);
@@ -113,6 +118,7 @@ public class PlaylistEditorViewModel extends AndroidViewModel {
             if (songs == null) return;
 
             loadedSongCount = songs.size();
+            loadedSongIds = new ArrayList<>(Lists.transform(songs, Child::getId));
             detachLoadedCountObserver();
         };
 
@@ -168,6 +174,8 @@ public class PlaylistEditorViewModel extends AndroidViewModel {
         // lose to the earlier one.
         if (savePending) return;
         savePending = true;
+        ArrayList<String> saved = getPlaylistSongIds();
+        removedSongIds = saved == null ? Collections.emptyList() : QueueSource.removed(loadedSongIds, saved);
         updatePlaylist(toEdit.getName(), new PlaylistRepository.PlaylistActionCallback() {
             @Override
             public void onSuccess() {
@@ -196,6 +204,11 @@ public class PlaylistEditorViewModel extends AndroidViewModel {
      */
     public boolean isSavePending() {
         return savePending;
+    }
+
+    /** The songs the last {@link #saveTracks()} took out of the playlist. */
+    public List<String> getRemovedSongIds() {
+        return removedSongIds;
     }
 
     /** Called by the editor once it has shown the outcome, whichever it was. */

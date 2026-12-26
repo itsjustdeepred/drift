@@ -109,6 +109,8 @@ public class PlaylistEditorFragment extends Fragment implements PlaylistDialogSo
             playlistEditorViewModel.clearSavePending();
             bind.toolbar.getMenu().findItem(R.id.action_save_playlist).setEnabled(true);
             if (message == R.string.playlist_editor_dialog_action_save_success) {
+                com.eddyizm.tempus.service.MediaManager.removePlaylistSongs(((com.eddyizm.tempus.ui.activity.MainActivity) requireActivity()).getMediaBrowserListenableFuture(),
+                        playlistEditorViewModel.getPlaylistToEdit().getId(), playlistEditorViewModel.getRemovedSongIds(), null);
                 NavHostFragment.findNavController(this).navigateUp();
             }
         });

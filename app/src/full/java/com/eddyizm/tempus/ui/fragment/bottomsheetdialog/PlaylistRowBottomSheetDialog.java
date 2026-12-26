@@ -79,7 +79,7 @@ public class PlaylistRowBottomSheetDialog extends BottomSheetDialogFragment {
         countPlaylist.setText(view.getContext().getString(R.string.playlist_counted_tracks, playlist.getSongCount(), MusicUtil.getReadableDurationString(playlist.getDuration(), false)));
 
         view.findViewById(R.id.play_row).setOnClickListener(v -> withSongs((activity, songs) -> {
-            MediaManager.startQueue(activity.getMediaBrowserListenableFuture(), songs, 0);
+            MediaManager.startPlaylist(activity.getMediaBrowserListenableFuture(), songs, 0, playlist.getId());
             activity.setBottomSheetInPeek(true);
         }));
 
@@ -87,7 +87,7 @@ public class PlaylistRowBottomSheetDialog extends BottomSheetDialogFragment {
             List<Child> shuffled = new ArrayList<>(songs);
             Collections.shuffle(shuffled);
 
-            MediaManager.startQueue(activity.getMediaBrowserListenableFuture(), shuffled, 0);
+            MediaManager.startPlaylist(activity.getMediaBrowserListenableFuture(), shuffled, 0, playlist.getId());
             activity.setBottomSheetInPeek(true);
         }));
 
